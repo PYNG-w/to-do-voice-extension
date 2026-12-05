@@ -6,7 +6,7 @@
 ![Manifest V3](https://img.shields.io/badge/Chrome-Manifest%20V3-7c3aed)
 ![No build step](https://img.shields.io/badge/build-none-lightgrey)
 
-![Pyng demo](docs/demo.gif)
+> 🎬 Demo coming soon
 
 Pyng is an open-source, voice-first to-do list for Chrome. Say *"kal subah 10 baje gym, phir 3 baje job applications"* and you get two tasks with the right date, time, priority and category. It understands English, Urdu script, Roman Urdu and any mix of them.
 
@@ -32,7 +32,7 @@ Pyng is an open-source, voice-first to-do list for Chrome. Say *"kal subah 10 ba
 
 ## 30-second install
 
-1. **Clone:** `git clone https://github.com/mahnouor1/PYNG-w.git`, or download `pyng-v1.1.0.zip` from [Releases](https://github.com/mahnouor1/PYNG-w/releases) and unzip it.
+1. **Clone:** `git clone https://github.com/PYNG-w/to-do-voice-extension.git`, or download `pyng-v1.1.0.zip` from [Releases](https://github.com/PYNG-w/to-do-voice-extension/releases) and unzip it.
 2. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and pick the project folder (the one with `manifest.json`).
 3. The **welcome page** opens automatically. Allow the microphone and, optionally, paste a free key from **https://console.groq.com/keys** (you can also add it later in **⚙ Settings → Groq API key**).
 4. Click the Pyng icon in the toolbar to open your board, or press **Alt+Shift+P** for the side panel.
@@ -98,7 +98,7 @@ The app runs in a full tab rather than a popup, because Chrome's microphone perm
 - Audio and text go **only** to the AI provider you configure (Groq), using **your** key, and only when you use an AI feature.
 - No analytics, no tracking, no Pyng servers. Export files contain tasks only, never your key.
 
-Full details: [PRIVACY.md](PRIVACY.md).
+Full details: [PRIVACY.md](https://github.com/PYNG-w/to-do-voice-extension/blob/main/PRIVACY.md).
 
 ## Roadmap
 
