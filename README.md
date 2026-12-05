@@ -32,7 +32,7 @@ Pyng is an open-source, voice-first to-do list for Chrome. Say *"kal subah 10 ba
 
 ## 30-second install
 
-1. **Clone:** `git clone <this-repo-url>` (or download the ZIP and unzip it).
+1. **Clone:** `git clone https://github.com/mahnouor1/PYNG-w.git`, or download `pyng-v1.1.0.zip` from [Releases](https://github.com/mahnouor1/PYNG-w/releases) and unzip it.
 2. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and pick the project folder (the one with `manifest.json`).
 3. The **welcome page** opens automatically. Allow the microphone and, optionally, paste a free key from **https://console.groq.com/keys** (you can also add it later in **⚙ Settings → Groq API key**).
 4. Click the Pyng icon in the toolbar to open your board, or press **Alt+Shift+P** for the side panel.
