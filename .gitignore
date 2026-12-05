@@ -23,3 +23,7 @@ pyng-tasks-*.json
 # Local tooling
 .claude/settings.local.json
 graphify-out/
+
+# Chrome Web Store assets (only the listing text is tracked)
+store/*
+!store/LISTING.md
