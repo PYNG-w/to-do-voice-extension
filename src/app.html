@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pyng</title>
+  <link rel="icon" href="../icons/icon48.png" />
+  <link rel="stylesheet" href="app.css" />
+</head>
+<body>
+  <main class="app">
+    <!-- Header: greeting + settings -->
+    <header class="header">
+      <h1 id="greeting" class="greeting">Hello</h1>
+      <button id="settingsBtn" class="icon-btn" title="Settings" aria-label="Settings">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M19.14 12.94c.04-.31.06-.62.06-.94s-.02-.63-.06-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.03 7.03 0 0 0-1.62-.94l-.36-2.54A.5.5 0 0 0 13.9 2h-3.84a.5.5 0 0 0-.49.42l-.36 2.54c-.59.24-1.13.56-1.62.94l-2.39-.96a.5.5 0 0 0-.6.22L2.68 8.48a.5.5 0 0 0 .12.64l2.03 1.58c-.04.31-.07.63-.07.94s.03.63.07.94l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.13.22.39.3.6.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.25.42.49.42h3.84c.24 0 .45-.18.49-.42l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .6-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/></svg>
+      </button>
+    </header>
+
+    <!-- No-key banner (hidden when a key exists or user dismissed it) -->
+    <div id="keyBanner" class="banner" hidden>
+      <span>Add your free Groq key to unlock AI + accurate Urdu voice.
+        <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">Get a key</a></span>
+      <div class="banner-actions">
+        <button id="bannerSettingsBtn" class="btn btn-small">Open settings</button>
+        <button id="bannerDismissBtn" class="icon-btn" title="Dismiss" aria-label="Dismiss">✕</button>
+      </div>
+    </div>
+
+    <!-- Input row -->
+    <form id="addForm" class="input-row" autocomplete="off">
+      <input id="taskInput" class="task-input" type="text" dir="auto"
+             placeholder="Type a task… e.g. “kal subah 10 baje gym”" aria-label="New task" />
+      <button id="addBtn" type="submit" class="btn btn-primary">Add</button>
+      <!-- Live audio level while recording (drawn by waveform.js) -->
+      <canvas id="wave" class="wave" width="120" height="32" hidden aria-hidden="true"></canvas>
+      <button id="micBtn" type="button" class="mic-btn" title="Speak" aria-label="Start voice input">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
+        <span id="micTimer" class="mic-timer" hidden>0:00</span>
+      </button>
+    </form>
+
+    <!-- Status / error line -->
+    <div id="status" class="status" role="status" aria-live="polite"></div>
+
+    <!-- Filters -->
+    <nav class="filters" role="tablist" aria-label="Filter tasks">
+      <button class="filter active" data-filter="today" role="tab">Today</button>
+      <button class="filter" data-filter="upcoming" role="tab">Upcoming</button>
+      <button class="filter" data-filter="overdue" role="tab">Overdue</button>
+      <button class="filter" data-filter="all" role="tab">All</button>
+    </nav>
+
+    <!-- Actions -->
+    <div class="actions">
+      <button id="planBtn" class="btn">✨ Plan my day</button>
+      <button id="doneLogBtn" class="btn">What I did today</button>
+      <span class="spacer"></span>
+      <button id="exportBtn" class="btn btn-ghost">Export</button>
+      <button id="importBtn" class="btn btn-ghost">Import</button>
+      <input id="importFile" type="file" accept="application/json,.json" hidden />
+    </div>
+
+    <!-- Board -->
+    <section class="board">
+      <div class="column" data-status="todo">
+        <h2 class="column-title">To do <span class="count" data-count="todo">0</span></h2>
+        <ul class="card-list" data-list="todo"></ul>
+      </div>
+      <div class="column" data-status="doing">
+        <h2 class="column-title">Doing <span class="count" data-count="doing">0</span></h2>
+        <ul class="card-list" data-list="doing"></ul>
+      </div>
+      <div class="column" data-status="done">
+        <h2 class="column-title">Done <span class="count" data-count="done">0</span></h2>
+        <ul class="card-list" data-list="done"></ul>
+      </div>
+    </section>
+  </main>
+
+  <!-- Settings modal -->
+  <dialog id="settingsDialog" class="modal">
+    <form id="settingsForm" method="dialog">
+      <h2>Settings</h2>
+      <label>Your name
+        <input id="setName" type="text" maxlength="40" placeholder="Optional" />
+      </label>
+      <label>Groq API key
+        <div class="key-row">
+          <input id="setKey" type="password" placeholder="gsk_…" autocomplete="off" spellcheck="false" />
+          <button id="toggleKeyBtn" type="button" class="btn btn-small">Show</button>
+        </div>
+        <small class="hint">Your key is stored only in this browser.
+          Get one free at <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">console.groq.com/keys</a>.</small>
+      </label>
+      <label>Chat model
+        <input id="setChatModel" type="text" spellcheck="false" />
+      </label>
+      <label>Speech-to-text model
+        <select id="setSttModel">
+          <option value="whisper-large-v3">whisper-large-v3 (best for Urdu)</option>
+          <option value="whisper-large-v3-turbo">whisper-large-v3-turbo (faster)</option>
+        </select>
+      </label>
+      <label>Voice language
+        <select id="setVoiceLang">
+          <option value="auto">Auto-detect (mixed)</option>
+          <option value="ur">Urdu</option>
+          <option value="en">English</option>
+        </select>
+      </label>
+      <div class="modal-actions">
+        <button type="button" id="openWelcomeBtn" class="btn btn-ghost modal-left">Open setup guide</button>
+        <button type="button" id="settingsCancel" class="btn btn-ghost">Cancel</button>
+        <button type="submit" id="settingsSave" class="btn btn-primary" value="save">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Done log modal -->
+  <dialog id="doneDialog" class="modal">
+    <h2>What I did today</h2>
+    <ul id="doneList" class="done-list"></ul>
+    <div class="modal-actions">
+      <button type="button" id="copyDoneBtn" class="btn">Copy</button>
+      <button type="button" id="closeDoneBtn" class="btn btn-primary">Close</button>
+    </div>
+  </dialog>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

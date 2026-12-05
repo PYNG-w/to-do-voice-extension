@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pyng</title>
+  <link rel="stylesheet" href="app.css" />
+</head>
+<body>
+  <main class="panel">
+    <header class="panel-header">
+      <h1 id="greeting">Pyng</h1>
+    </header>
+
+    <!-- Shown when mic permission hasn't been granted yet.
+         (Chrome can't show the permission prompt inside a side panel.) -->
+    <div id="micCard" class="mic-card" hidden>
+      <div>To use voice here, allow the microphone once on Pyng's setup page.</div>
+      <button id="allowMicBtn" class="btn btn-small btn-primary">Allow microphone</button>
+    </div>
+
+    <!-- Quick add -->
+    <form id="addForm" class="input-row" autocomplete="off">
+      <input id="taskInput" class="task-input" type="text" dir="auto" placeholder="Quick add…" aria-label="New task" />
+      <button id="micBtn" type="button" class="mic-btn" title="Speak (Alt+Shift+P)" aria-label="Start voice input">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
+        <span id="micTimer" class="mic-timer" hidden>0:00</span>
+      </button>
+      <canvas id="wave" class="wave" hidden aria-hidden="true"></canvas>
+    </form>
+
+    <div id="status" class="status" role="status" aria-live="polite"></div>
+
+    <h2 class="panel-section-title">Today · <span id="count">0</span> open</h2>
+    <ul id="list" class="panel-list"></ul>
+
+    <div class="panel-footer">
+      <button id="openAppBtn" class="link-btn">Open full board ↗</button>
+    </div>
+  </main>
+
+  <script type="module" src="sidepanel.js"></script>
+</body>
+</html>

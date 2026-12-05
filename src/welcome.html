@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Welcome to Pyng</title>
+  <link rel="icon" href="../icons/icon48.png" />
+  <link rel="stylesheet" href="welcome.css" />
+</head>
+<body>
+  <main class="welcome">
+    <header class="welcome-header">
+      <img src="../icons/icon128.png" alt="" width="56" height="56" />
+      <div>
+        <h1>Welcome to Pyng</h1>
+        <p class="tagline">Speak your day in English or Urdu. AI turns it into tasks.</p>
+      </div>
+      <button id="skipBtn" class="btn btn-ghost skip">Skip setup →</button>
+    </header>
+
+    <!-- Step 1: microphone -->
+    <section class="step" id="stepMic">
+      <div class="step-num">1</div>
+      <div class="step-body">
+        <h2>Allow the microphone</h2>
+        <p>Chrome asks once here, then voice works everywhere in Pyng, including the side panel.</p>
+        <button id="micAllowBtn" class="btn btn-primary">Allow microphone</button>
+        <p id="micResult" class="result" role="status" aria-live="polite"></p>
+      </div>
+    </section>
+
+    <!-- Step 2: optional Groq key -->
+    <section class="step" id="stepKey">
+      <div class="step-num">2</div>
+      <div class="step-body">
+        <h2>Add a free Groq key <span class="optional">optional</span></h2>
+        <p>It unlocks AI task parsing, accurate Urdu voice and “Plan my day”.
+          Get one at <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">console.groq.com/keys</a>.
+          Without a key, Pyng still works: tasks are saved as typed, and voice uses your browser's speech recognition.</p>
+        <div class="key-row">
+          <input id="keyInput" type="password" placeholder="gsk_…" autocomplete="off" spellcheck="false" aria-label="Groq API key" />
+          <button id="keyToggleBtn" type="button" class="btn btn-small">Show</button>
+          <button id="keyTestBtn" class="btn btn-primary">Test &amp; save</button>
+        </div>
+        <small class="hint">Your key is stored only in this browser.</small>
+        <p id="keyResult" class="result" role="status" aria-live="polite"></p>
+      </div>
+    </section>
+
+    <!-- Step 3: try it -->
+    <section class="step" id="stepTry">
+      <div class="step-num">3</div>
+      <div class="step-body">
+        <h2>Try it</h2>
+        <p>Tap the mic and say one sentence, e.g. <em>“kal subah 10 baje gym, aur shaam ko ammi ko call karna”</em>. Tap again to stop.</p>
+        <div class="try-row">
+          <button id="tryMicBtn" type="button" class="mic-btn" aria-label="Start recording">
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
+            <span id="tryTimer" class="mic-timer" hidden>0:00</span>
+          </button>
+          <canvas id="wave" class="wave" hidden aria-hidden="true"></canvas>
+        </div>
+        <p id="tryResult" class="result" role="status" aria-live="polite"></p>
+        <ul id="tryTasks" class="try-tasks"></ul>
+        <button id="tryAddBtn" class="btn btn-primary" hidden>Add these to my list</button>
+      </div>
+    </section>
+
+    <!-- Step 4: shortcut + pin -->
+    <section class="step" id="stepShortcut">
+      <div class="step-num">4</div>
+      <div class="step-body">
+        <h2>Capture from anywhere</h2>
+        <ul class="tips">
+          <li>Press <kbd id="shortcutKey">Alt+Shift+P</kbd> on any page to open the side panel and start recording.
+            <button id="changeShortcutBtn" class="link-btn">Change shortcut</button></li>
+          <li>Select text on any page → right-click → <strong>Add to Pyng</strong>.</li>
+          <li><strong>Pin Pyng:</strong> click the puzzle-piece icon 🧩 in the toolbar, then the pin next to Pyng. Click the purple P to open your board.</li>
+        </ul>
+        <button id="finishBtn" class="btn btn-primary">Open my board</button>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="welcome.js"></script>
+</body>
+</html>

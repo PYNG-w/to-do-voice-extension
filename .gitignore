@@ -1,0 +1,25 @@
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+
+# Packaged builds
+*.zip
+*.crx
+*.pem
+
+# Never commit secrets. Pyng keeps API keys in chrome.storage only.
+.env
+.env.*
+*.key
+secrets*.json
+credentials*.json
+
+# Local exports from the app
+pyng-tasks-*.json
+
+# Local tooling
+.claude/settings.local.json
+graphify-out/
