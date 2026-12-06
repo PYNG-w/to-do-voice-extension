@@ -4,12 +4,17 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Pyng</title>
+  <link rel="stylesheet" href="theme.css" />
   <link rel="stylesheet" href="app.css" />
 </head>
 <body>
   <main class="panel">
     <header class="panel-header">
-      <h1 id="greeting">Pyng</h1>
+      <img class="brand-mark" src="../assets/logo-mark.svg" alt="" width="32" height="32" />
+      <div>
+        <h1 id="greeting">Pyng</h1>
+        <span id="nowLine" class="date"></span>
+      </div>
     </header>
 
     <!-- Shown when mic permission hasn't been granted yet.
@@ -38,6 +43,12 @@
       <button id="openAppBtn" class="link-btn">Open full board ↗</button>
     </div>
   </main>
+
+  <!-- Toast: "Task deleted · Undo", "Snoozed to … · Undo" -->
+  <div id="toast" class="toast panel-toast" role="status" aria-live="polite">
+    <span data-toast-text></span>
+    <button type="button" data-toast-action hidden>Undo</button>
+  </div>
 
   <script type="module" src="sidepanel.js"></script>
 </body>

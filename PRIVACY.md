@@ -1,6 +1,6 @@
 # Privacy Policy: Pyng
 
-_Last updated: 4 December 2026 (v1.1)_
+_Last updated: 6 December 2026 (v1.3)_
 
 Pyng is built to be local-first. Here is exactly what happens with your data.
 
@@ -8,6 +8,8 @@ Pyng is built to be local-first. Here is exactly what happens with your data.
 
 - **Tasks** (title, original text, date, time, priority, category, status and timestamps) are stored in `chrome.storage.local`, inside your own browser profile.
 - **Settings** (your name, AI provider, API key, model names, voice language and time zone) are stored in the same place.
+- **Popup draft and last tab:** unsent text in the toolbar popup and the tab you last used are kept in `chrome.storage.session` (memory only, cleared when the browser closes).
+- **Last seen time:** a timestamp updated every minute while Chrome runs, stored in `chrome.storage.local`, so Pyng can tell you about reminders you missed while Chrome was closed.
 - Nothing is synced to any Pyng server. **There is no Pyng server.**
 
 ## What is sent, and to whom
@@ -35,7 +37,7 @@ These requests go directly from your browser to the provider (`https://api.groq.
 ## Permissions
 
 - `storage`: save tasks and settings locally.
-- `alarms`, `notifications`: task reminders and the "Added: …" confirmation.
+- `alarms`, `notifications`: task reminders (with "Mark done" / "Snooze" buttons), the missed-reminders and optional morning-summary notifications, the "Added: …" confirmation, and a once-a-minute check that keeps the toolbar badge up to date. Notifications are created locally by Chrome; nothing is sent anywhere.
 - `sidePanel`: the compact side panel.
 - `contextMenus`: the "Add to Pyng" right-click item. Pyng reads the selected text only when you click it, and has no access to page contents otherwise.
 - `https://api.groq.com/*`: send AI requests to Groq.

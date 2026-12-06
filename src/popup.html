@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Pyng</title>
+  <link rel="stylesheet" href="theme.css" />
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <main class="popup">
+    <!-- 1. Header -->
+    <header class="pp-header">
+      <div class="brand">
+        <img class="brand-mark" src="../assets/logo-mark.svg" alt="" width="36" height="36" />
+        <div>
+          <h1 class="brand-name">Pyng</h1>
+          <div id="nowLine" class="pp-now"></div>
+        </div>
+      </div>
+      <button id="settingsBtn" class="pp-icon-btn" type="button" aria-label="Settings" title="Settings">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+    </header>
+
+    <!-- 2. Capture row: mic + input + Add (waveform + timer while recording) -->
+    <form id="addForm" class="pp-capture" autocomplete="off">
+      <button id="micBtn" class="pp-mic" type="button" aria-label="Start voice input" title="Speak (English, Urdu or both)">
+        <svg class="ic-mic" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+        <svg class="ic-stop" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3" fill="currentColor"/></svg>
+      </button>
+      <div class="pp-input">
+        <label for="taskInput" class="visually-hidden">New task</label>
+        <input id="taskInput" class="task-input" type="text" dir="auto" placeholder="Type a task… e.g. kal 10 baje gym" />
+        <button id="addBtn" type="submit" class="btn btn-white">Add</button>
+      </div>
+      <div class="pp-rec" aria-hidden="true">
+        <canvas id="wave" class="wave pp-wave" hidden></canvas>
+        <span id="recLabel" class="pp-rec-label">Listening…</span>
+        <span id="micTimer" class="pp-rec-timer">0:00</span>
+      </div>
+    </form>
+
+    <!-- 3. Tabs -->
+    <div class="pp-tabs" role="tablist" aria-label="Task views">
+      <button type="button" role="tab" class="pp-tab" id="tab-today" data-view="today" aria-controls="list">Today <span class="pp-count" data-count="today">0</span></button>
+      <button type="button" role="tab" class="pp-tab" id="tab-upcoming" data-view="upcoming" aria-controls="list">Upcoming <span class="pp-count" data-count="upcoming">0</span></button>
+      <button type="button" role="tab" class="pp-tab" id="tab-overdue" data-view="overdue" aria-controls="list">Overdue <span class="pp-count" data-count="overdue">0</span></button>
+      <button type="button" role="tab" class="pp-tab" id="tab-done" data-view="done" aria-controls="list">Done <span class="pp-count" data-count="done">0</span></button>
+    </div>
+
+    <!-- Done tab only -->
+    <div id="doneBar" class="pp-done-bar" hidden>
+      <span id="doneSummary"></span>
+      <button id="clearDoneBtn" type="button" class="link-btn">Clear done</button>
+    </div>
+
+    <!-- 4. Tasks (the only thing that scrolls) -->
+    <ul id="list" class="pp-list" role="tabpanel" aria-labelledby="tab-today"></ul>
+
+    <!-- 6. Footer -->
+    <footer class="pp-footer">
+      <button id="planBtn" type="button" class="btn pp-foot-btn">Plan my day</button>
+      <button id="openAppBtn" type="button" class="btn btn-outline pp-foot-btn">Open full board →</button>
+    </footer>
+  </main>
+
+  <!-- Toast: status messages and "Task deleted · Undo" -->
+  <div id="toast" class="toast pp-toast" role="status" aria-live="polite">
+    <span data-toast-text></span>
+    <button type="button" data-toast-action hidden>Undo</button>
+  </div>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

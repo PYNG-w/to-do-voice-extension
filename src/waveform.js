@@ -2,32 +2,53 @@
  * waveform.js — a tiny live audio-level visualizer.
  *
  * Usage:
- *   const wave = createWaveform(canvasEl);
- *   wave.start(mediaStream);   // draws until…
+ *   const wave = createWaveform(canvasEl);   // hidden when not recording
+ *   wave.start(mediaStream);                 // draws until…
  *   wave.stop();
  *
  * Bars are drawn in the canvas's CSS `color`, so styling stays in CSS.
  * It only *reads* the stream; it never stops the stream's tracks.
  */
 
-const BAR_COUNT = 28;
+const BARS = 28;
 
 export function createWaveform(canvas) {
   let audioCtx = null;
   let source = null;
   let analyser = null;
   let raf = 0;
-  const levels = new Array(BAR_COUNT).fill(0); // rolling history, newest on the right
+  const levels = new Array(BARS).fill(0); // rolling history, newest on the right
 
+  /** Match the bitmap to the canvas's layout size (it may only get laid out after start()). */
   function sizeCanvas() {
     const dpr = window.devicePixelRatio || 1;
     const { width, height } = canvas.getBoundingClientRect();
-    canvas.width = Math.max(1, Math.round(width * dpr));
-    canvas.height = Math.max(1, Math.round(height * dpr));
+    const w = Math.max(1, Math.round(width * dpr));
+    const h = Math.max(1, Math.round(height * dpr));
+    if (canvas.width !== w) canvas.width = w;
+    if (canvas.height !== h) canvas.height = h;
+  }
+
+  function paint(values, minFrac) {
+    const g = canvas.getContext("2d");
+    const { width: w, height: h } = canvas;
+    g.clearRect(0, 0, w, h);
+    g.fillStyle = getComputedStyle(canvas).color;
+    const slot = w / BARS;
+    const barW = Math.max(1, Math.min(slot * 0.6, h * 0.14));
+    values.forEach((lv, i) => {
+      const barH = Math.max(h * minFrac, lv * h);
+      const x = i * slot + (slot - barW) / 2;
+      const y = (h - barH) / 2;
+      if (g.roundRect) {
+        g.beginPath();
+        g.roundRect(x, y, barW, barH, barW / 2);
+        g.fill();
+      } else g.fillRect(x, y, barW, barH);
+    });
   }
 
   function draw() {
-    const g = canvas.getContext("2d");
     const data = new Uint8Array(analyser.fftSize);
     analyser.getByteTimeDomainData(data);
 
@@ -38,15 +59,8 @@ export function createWaveform(canvas) {
     levels.shift();
     levels.push(level);
 
-    const { width: w, height: h } = canvas;
-    g.clearRect(0, 0, w, h);
-    g.fillStyle = getComputedStyle(canvas).color;
-    const slot = w / BAR_COUNT;
-    const barW = Math.max(1, slot * 0.6);
-    levels.forEach((lv, i) => {
-      const barH = Math.max(h * 0.08, lv * h);
-      g.fillRect(i * slot + (slot - barW) / 2, (h - barH) / 2, barW, barH);
-    });
+    sizeCanvas();
+    paint(levels, 0.08);
     raf = requestAnimationFrame(draw);
   }
 
@@ -62,8 +76,8 @@ export function createWaveform(canvas) {
         analyser.fftSize = 1024;
         source.connect(analyser); // not connected to speakers: no echo
         levels.fill(0);
-        sizeCanvas();
         canvas.hidden = false;
+        sizeCanvas();
         draw();
       } catch {
         this.stop(); // visualizer is optional; recording continues without it

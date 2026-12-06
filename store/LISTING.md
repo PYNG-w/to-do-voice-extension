@@ -1,8 +1,8 @@
-# Chrome Web Store listing: Pyng v1.1.0
+# Chrome Web Store listing: Pyng v1.3.0
 
 Copy each section into the matching field in the Chrome Web Store Developer Dashboard.
 
-Upload package: `store/pyng-store-v1.1.0.zip` (manifest.json at the zip root)
+Upload package: `store/pyng-store-v1.3.0.zip` (manifest.json at the zip root)
 
 ---
 
@@ -26,17 +26,19 @@ LANGUAGES
 • Any mix of these in one sentence. Pyng understands aaj / kal / parson, subah / dopahar / shaam / raat, and "X baje".
 
 FEATURES
+• Toolbar popup: a small task manager. Speak or type, switch between Today, Upcoming, Overdue and Done, move tasks along, and edit, snooze or delete them with one click (with Undo).
 • Voice input: tap the mic and speak. One sentence can become several tasks.
 • Quick capture from any page: press Alt+Shift+P to open the side panel and start recording.
 • Side panel: today's open tasks next to whatever you're reading.
 • "Add to Pyng" right-click menu: select text on any page and turn it into a task.
 • Kanban board: To do, Doing, Done, with drag and drop and inline editing.
 • Filters: Today, Upcoming, Overdue, All.
-• Reminders: Chrome notifications at each task's time.
+• Reminders with Mark done and Snooze buttons, at the task's time or 5, 10 or 30 minutes before. Missed reminders are summed up when Chrome starts, and there's an optional morning summary.
+• Toolbar badge with today's open tasks, red when something is overdue.
 • Plan my day: AI fits today's open tasks into realistic time slots.
 • What I did today: a copyable log of everything you finished.
 • Export and import as JSON.
-• Light and dark mode.
+• A clean black theme with 12- or 24-hour times.
 
 BRING YOUR OWN KEY (FREE)
 Pyng uses Groq for fast, accurate speech recognition (Whisper) and task parsing. Get a free key at https://console.groq.com/keys and paste it into the welcome page or Settings. Pyng works without a key too: tasks are saved as you type them, and voice uses Chrome's built-in speech recognition.
@@ -61,17 +63,17 @@ English
 ## Privacy practices tab
 
 ### Single purpose
-Pyng turns spoken or typed notes (English, Urdu, Roman Urdu or mixed) into a to-do list with dates, times and reminders, and lets you manage those tasks in a tab, a side panel or from the right-click menu.
+Pyng turns spoken or typed notes (English, Urdu, Roman Urdu or mixed) into a to-do list with dates, times and reminders, and lets you manage those tasks from a toolbar popup, a full tab, a side panel or the right-click menu.
 
 ### Permission justifications
 
 - **storage:** Saves the user's tasks and settings (including their own API key) locally in chrome.storage.local, and keeps the app tab, side panel and context menu in sync.
-- **alarms:** Schedules a reminder for each task at the date and time the user set.
-- **notifications:** Shows the task reminder when its alarm fires, and confirms when "Add to Pyng" has added a task.
+- **alarms:** Schedules a reminder for each task at the date and time the user set (or a few minutes before), the optional morning summary, and a once-a-minute check that keeps the toolbar badge's overdue colour current.
+- **notifications:** Shows task reminders (with Mark done / Snooze buttons), a single "missed reminders" notice after Chrome restarts, the optional morning summary, and confirms when "Add to Pyng" has added a task.
 - **sidePanel:** Shows a compact task list and quick-capture mic beside the page the user is viewing (opened with Alt+Shift+P or from the toolbar menu).
 - **contextMenus:** Adds an "Add to Pyng" item so the user can turn selected text into a task. The selected text is read only when the user clicks the item.
 - **Host permission https://api.groq.com/\*:** Sends the user's audio (speech-to-text) and text (task parsing, Plan my day) to Groq, authenticated with the user's own API key. This is the only host Pyng contacts.
-- **Microphone use:** Not a manifest permission. Chrome's standard microphone prompt is shown on the extension's own pages when the user taps the mic. Audio is recorded only while the user is recording and is used only to transcribe their task.
+- **Microphone use:** Not a manifest permission. Chrome's standard microphone prompt is shown on the extension's own setup page; after that the mic works in the popup, app tab and side panel when the user taps it. Audio is recorded only while the user is recording and is used only to transcribe their task.
 
 ### Remote code
 No, I am not using remote code. All JavaScript ships inside the extension package (CSP: `script-src 'self'`). There is no eval, no remotely hosted scripts and no dynamic import from the network. The only network calls are data requests (JSON and audio) to api.groq.com.
@@ -106,8 +108,9 @@ https://github.com/PYNG-w/to-do-voice-extension/blob/main/PRIVACY.md
 |---|---|---|
 | Store icon | `icons/icon128.png` | 128×128 |
 | Screenshot 1: main board | `store/screenshot-1.png` | 1280×800 |
-| Screenshot 2: side panel next to a webpage | `store/screenshot-2.png` | 1280×800 |
-| Screenshot 3: welcome / setup page | `store/screenshot-3.png` | 1280×800 |
+| Screenshot 2: toolbar popup over a webpage | `store/screenshot-2.png` | 1280×800 |
+| Screenshot 3: side panel next to a webpage | `store/screenshot-3.png` | 1280×800 |
+| Screenshot 4: welcome / setup page | `store/screenshot-4.png` | 1280×800 |
 | Small promo tile | `store/promo-440x280.png` | 440×280 |
 
 The screenshots use made-up sample data.

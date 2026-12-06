@@ -1,0 +1,246 @@
+/*
+ * theme.css — Pyng brand tokens, fonts and shared components.
+ * Loaded first by every page (app tab, side panel, welcome page, popup).
+ * Dark only. Lime is reserved for primary actions, the mic, focus rings and the active tab.
+ */
+
+/* ---------- Fonts (bundled, OFL; see fonts/OFL-*.txt) ---------- */
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("fonts/Inter-400.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("fonts/Inter-500.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("fonts/Inter-600.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Space Grotesk";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("fonts/SpaceGrotesk-700.woff2") format("woff2");
+}
+
+/* ---------- Tokens ---------- */
+:root {
+  --bg: #0A0A0B;
+  --bg-gradient: linear-gradient(180deg, #141417 0%, #0A0A0B 100%);
+  --surface-1: #111113;
+  --surface-2: #141417;
+  --surface-3: #17171B;
+  --surface-btn: #1C1C20;
+  --border-1: #222226;
+  --border-2: #2A2A30;
+  --border-3: #3A3A42;
+  --text: #F4F4F5;
+  --text-2: #A1A1AA;
+  --text-3: #8B8B95;
+  --accent: #C8F135;
+  --on-accent: #0A0A0B;
+  --prio-high: #F87171;
+  --prio-med: #FBBF24;
+  --prio-low: #71717A;
+  --danger: #F87171;
+  --icon-tile: linear-gradient(150deg, #2E2E35 0%, #060607 100%);
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 20px;
+
+  --font-body: "Inter", "Noto Nastaliq Urdu", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-head: "Space Grotesk", "Inter", system-ui, sans-serif;
+
+  color-scheme: dark;
+}
+
+/* ---------- Base ---------- */
+* { box-sizing: border-box; }
+
+/* The hidden attribute always wins over component display rules (e.g. .banner { display: flex }). */
+[hidden] { display: none !important; }
+
+html { background: var(--bg); }
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--bg-gradient) no-repeat, var(--bg);
+  color: var(--text);
+  font: 400 15px/1.45 var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, .brand-name { font-family: var(--font-head); font-weight: 700; letter-spacing: -0.01em; }
+
+a { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
+a:hover { color: #fff; }
+
+::selection { background: var(--accent); color: var(--on-accent); }
+
+/* Visible focus ring in the accent color, for keyboard users. */
+:focus { outline: none; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.visually-hidden {
+  position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+/* Dark scrollbars */
+* { scrollbar-color: var(--border-3) transparent; scrollbar-width: thin; }
+
+/* ---------- Brand ---------- */
+.brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.brand-mark { width: 36px; height: 36px; flex-shrink: 0; display: block; }
+.brand-name { font-size: 17px; margin: 0; line-height: 1.2; }
+
+/* ---------- Buttons ---------- */
+.btn {
+  border: 1px solid var(--border-2);
+  background: var(--surface-btn);
+  color: var(--text);
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
+  font: 500 14px/1.3 var(--font-body);
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.btn:hover:not(:disabled):not([aria-disabled="true"]) { border-color: var(--border-3); background: #222227; }
+.btn:disabled, .btn[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
+
+.btn-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+.btn-primary:hover:not(:disabled):not([aria-disabled="true"]) { background: #D4F75C; border-color: #D4F75C; }
+
+.btn-white { background: var(--text); border-color: var(--text); color: var(--on-accent); font-weight: 600; }
+.btn-white:hover:not(:disabled):not([aria-disabled="true"]) { background: #fff; border-color: #fff; }
+
+.btn-outline { background: transparent; border-color: var(--border-3); }
+.btn-danger { background: transparent; border-color: var(--border-2); color: var(--danger); }
+.btn-danger:hover:not(:disabled) { border-color: var(--danger); }
+.btn-ghost { background: transparent; border-color: var(--border-1); }
+.btn-small { padding: 4px 10px; font-size: 13px; }
+
+.icon-btn {
+  border: 1px solid transparent; background: transparent; color: var(--text-2);
+  padding: 6px; border-radius: 8px; cursor: pointer; line-height: 0; font-size: 14px;
+}
+.icon-btn:hover:not(:disabled) { color: var(--text); background: var(--surface-btn); }
+.icon-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.link-btn {
+  background: none; border: none; color: var(--text); font: inherit; font-size: 14px;
+  cursor: pointer; text-decoration: underline; text-underline-offset: 2px; padding: 0 4px;
+}
+.link-btn:hover { color: #fff; }
+
+/* ---------- Inputs ---------- */
+input, select, textarea { font-family: var(--font-body); }
+.task-input, .field {
+  padding: 12px 14px; font: 400 15px/1.3 var(--font-body);
+  border: 1px solid var(--border-2); border-radius: var(--radius-sm);
+  background: var(--surface-1); color: var(--text);
+}
+.task-input::placeholder, .field::placeholder, input::placeholder { color: var(--text-3); opacity: 1; }
+.task-input:focus-visible, .field:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+input[type="checkbox"] { accent-color: var(--accent); }
+
+/* ---------- Mic button ---------- */
+.mic-btn {
+  position: relative; width: 46px; height: 46px; border-radius: 50%;
+  border: none; background: var(--accent); color: var(--on-accent);
+  cursor: pointer; display: grid; place-items: center; flex-shrink: 0;
+  transition: transform 0.1s, background 0.15s;
+}
+.mic-btn:hover { background: #D4F75C; }
+.mic-btn:active { transform: scale(0.96); }
+.mic-btn.recording { animation: pulse 1.4s infinite; }
+.mic-btn.busy { opacity: 0.6; cursor: progress; }
+.mic-btn:focus-visible { outline-offset: 3px; }
+.mic-timer {
+  position: absolute; top: 100%; margin-top: 4px; left: 50%; transform: translateX(-50%);
+  font-size: 12px; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+@keyframes pulse {
+  0% { box-shadow: 0 0 0 0 rgba(200, 241, 53, 0.5); }
+  70% { box-shadow: 0 0 0 12px rgba(200, 241, 53, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(200, 241, 53, 0); }
+}
+
+/* Live waveform: bars use the canvas's `color`. */
+.wave { width: 120px; height: 32px; color: var(--accent); flex-shrink: 0; }
+.wave[hidden] { display: none; }
+
+/* ---------- Status line ---------- */
+.status { min-height: 22px; margin: 10px 2px 4px; font-size: 13px; color: var(--text-2); }
+.status.error { color: var(--danger); }
+.status.ok { color: var(--text); }
+
+/* ---------- Task bits ---------- */
+.dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; display: inline-block; }
+.dot.high { background: var(--prio-high); }
+.dot.medium { background: var(--prio-med); }
+.dot.low { background: var(--prio-low); }
+.tag {
+  background: var(--surface-btn); color: var(--text-2); border: 1px solid var(--border-2);
+  border-radius: 6px; padding: 0 7px; font-size: 11px; line-height: 18px;
+}
+.overdue { color: var(--danger); }
+
+/* Row icon buttons (rows.js): Edit · Snooze · Delete */
+.task-actions { display: flex; gap: 4px; flex-shrink: 0; }
+.icon-action {
+  width: 32px; height: 32px; padding: 0; display: grid; place-items: center; flex-shrink: 0;
+  border: none; border-radius: 8px; background: none; color: #71717A; cursor: pointer;
+  transition: color 0.12s, background 0.12s;
+}
+.icon-action:hover, .icon-action:focus-visible { color: var(--text); background: var(--surface-btn); }
+.icon-action.danger:hover { color: var(--danger); }
+.icon-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+
+/* Toast (rows.js createToast): status messages and "· Undo" */
+.toast {
+  display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 8px 8px 8px 14px;
+  background: var(--text); color: var(--on-accent); border-radius: var(--radius-sm);
+  font: 500 13px/1.35 var(--font-body); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+  opacity: 0; transform: translateY(6px); pointer-events: none; transition: opacity 0.15s, transform 0.15s;
+}
+.toast.show { opacity: 1; transform: none; pointer-events: auto; }
+.toast.error { background: #FEE2E2; color: #7F1D1D; }
+.toast [data-toast-text] { flex: 1; min-width: 0; }
+.toast [data-toast-action] {
+  flex-shrink: 0; height: 30px; padding: 0 12px; border-radius: 8px; border: none; cursor: pointer;
+  background: var(--on-accent); color: var(--text); font: 600 13px var(--font-body);
+}
+.toast [data-toast-action]:focus-visible { outline: 2px solid var(--on-accent); outline-offset: 2px; }
+
+/* Inline task editor (editor.js), used by the board and the popup */
+.edit-form { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: 100%; }
+.edit-form input, .edit-form select {
+  font: 400 13px var(--font-body); padding: 7px 8px; border-radius: 8px; height: 34px;
+  border: 1px solid var(--border-2); background: var(--surface-1); color: var(--text); min-width: 0;
+}
+.edit-form input:focus-visible, .edit-form select:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+.edit-form .full { grid-column: 1 / -1; }
+.edit-form .row-actions { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; }
+.spacer { flex: 1; }
+
+kbd {
+  font: 600 12px ui-monospace, SFMono-Regular, Menlo, monospace; padding: 2px 6px;
+  border: 1px solid var(--border-3); border-bottom-width: 2px; border-radius: 6px;
+  background: var(--surface-btn); color: var(--text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

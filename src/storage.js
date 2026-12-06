@@ -19,6 +19,10 @@ export function defaultSettings() {
     voiceLang: "auto", // "auto" | "ur" | "en"
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     userName: "",
+    timeFormat: "12h", // "12h" | "24h" (display only)
+    remindBefore: 0, // minutes before a task's time: 0 | 5 | 10 | 30
+    morningSummary: false,
+    morningTime: "09:00",
   };
 }
 
@@ -86,11 +90,12 @@ export function onTasksChanged(cb) {
   });
 }
 
-/** Call cb(settings) whenever settings change. */
+/** Call cb(settings, previousSettings) whenever settings change. */
 export function onSettingsChanged(cb) {
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === "local" && changes[SETTINGS_KEY]) {
-      cb({ ...defaultSettings(), ...(changes[SETTINGS_KEY].newValue || {}) });
+      const { newValue, oldValue } = changes[SETTINGS_KEY];
+      cb({ ...defaultSettings(), ...(newValue || {}) }, { ...defaultSettings(), ...(oldValue || {}) });
     }
   });
 }
@@ -122,6 +127,53 @@ export function onQuickCapture(cb) {
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === "session" && changes[QUICK_KEY]?.newValue) cb();
   });
+}
+
+/* ------------------------- Popup draft ---------------------------- */
+/*
+ * The toolbar popup closes as soon as the user clicks away. Whatever is in
+ * its input (typed, or a partial transcript) is kept here, in memory only
+ * (chrome.storage.session), and restored the next time the popup opens.
+ */
+const DRAFT_KEY = "popupDraft";
+
+export async function getDraft() {
+  const data = await chrome.storage.session.get(DRAFT_KEY);
+  return typeof data[DRAFT_KEY] === "string" ? data[DRAFT_KEY] : "";
+}
+
+export async function saveDraft(text) {
+  const value = String(text || "").slice(0, 2000);
+  if (value.trim()) await chrome.storage.session.set({ [DRAFT_KEY]: value });
+  else await chrome.storage.session.remove(DRAFT_KEY);
+}
+
+/* ------------------------- Popup tab ------------------------------ */
+const POPUP_TAB_KEY = "popupTab"; // memory only, like the draft
+
+export async function getPopupTab() {
+  const data = await chrome.storage.session.get(POPUP_TAB_KEY);
+  return data[POPUP_TAB_KEY] || "today";
+}
+
+export async function savePopupTab(tab) {
+  await chrome.storage.session.set({ [POPUP_TAB_KEY]: tab });
+}
+
+/* -------------------------- Last seen ----------------------------- */
+/*
+ * When the service worker last ran (updated every minute while Chrome is
+ * open). On startup, reminders due between this and now were missed.
+ */
+const LAST_SEEN_KEY = "lastSeenAt";
+
+export async function getLastSeen() {
+  const data = await chrome.storage.local.get(LAST_SEEN_KEY);
+  return Number(data[LAST_SEEN_KEY]) || 0;
+}
+
+export async function saveLastSeen(ms = Date.now()) {
+  await chrome.storage.local.set({ [LAST_SEEN_KEY]: ms });
 }
 
 /* ---------------------------- UI flags ---------------------------- */

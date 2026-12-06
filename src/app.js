@@ -9,10 +9,12 @@
 
 import * as store from "./storage.js";
 import { hasKey } from "./providers.js";
-import { planDay, localDate, normalizeImportedTask } from "./parser.js";
+import { localDate, normalizeImportedTask } from "./parser.js";
 import * as actions from "./tasks.js";
 import { createVoiceCapture } from "./recorder.js";
-import { escapeHtml, friendlyDate, isOverdue, compareTasks, shortDate, greetingWord } from "./format.js";
+import { escapeHtml, friendlyDate, isOverdue, compareTasks, shortDate, greetingWord, doneToday, inView } from "./format.js";
+import { editFormHtml, patchFromForm, focusEditor } from "./editor.js";
+import { formatTime } from "./time.js";
 
 /* ------------------------------------------------------------------ */
 /* State                                                               */
@@ -64,7 +66,8 @@ async function renderBanner() {
 function renderAiButtons() {
   const keyed = hasKey(state.settings);
   const plan = $("#planBtn");
-  plan.disabled = !keyed || state.busy;
+  // aria-disabled (not disabled) so the tooltip still shows on hover.
+  plan.setAttribute("aria-disabled", String(!keyed || state.busy));
   plan.title = keyed ? "Let AI schedule today's open tasks" : "Add a Groq API key in Settings to use Plan my day";
 }
 
@@ -72,22 +75,11 @@ function renderAiButtons() {
 /* Board rendering                                                     */
 /* ------------------------------------------------------------------ */
 function matchesFilter(task) {
-  const today = localDate();
-  switch (state.filter) {
-    case "today":
-      return !task.date || task.date === today ||
-        (task.status === "done" && task.completedAt && localDate(new Date(task.completedAt)) === today);
-    case "upcoming":
-      return Boolean(task.date) && task.date > today;
-    case "overdue":
-      return isOverdue(task);
-    default:
-      return true;
-  }
+  return inView(task, state.filter); // today | upcoming | overdue | done | all (format.js)
 }
 
 function cardHtml(task) {
-  if (state.editingId === task.id) return editFormHtml(task);
+  if (state.editingId === task.id) return `<li class="card editing" data-id="${escapeHtml(task.id)}">${editFormHtml(task)}</li>`;
   const idx = STATUSES.indexOf(task.status);
   const done = task.status === "done";
   const late = isOverdue(task) ? "overdue" : "";
@@ -98,7 +90,7 @@ function cardHtml(task) {
 
   const meta = [];
   if (task.date && task.date !== localDate()) meta.push(`<span class="${late}">${escapeHtml(friendlyDate(task.date))}</span>`);
-  if (task.time) meta.push(`<span class="${late}">${escapeHtml(task.time)}</span>`);
+  if (task.time) meta.push(`<span class="${late}">${escapeHtml(formatTime(task.time, state.settings))}</span>`);
   if (task.category) meta.push(`<span class="tag">${escapeHtml(task.category)}</span>`);
 
   return `
@@ -114,24 +106,6 @@ function cardHtml(task) {
     </li>`;
 }
 
-function editFormHtml(task) {
-  const opt = (v) => `<option value="${v}" ${task.priority === v ? "selected" : ""}>${v}</option>`;
-  return `
-    <li class="card" data-id="${escapeHtml(task.id)}">
-      <form class="edit-form" data-edit-form>
-        <input class="full" name="title" dir="auto" value="${escapeHtml(task.title)}" required aria-label="Title" />
-        <input type="date" name="date" value="${escapeHtml(task.date || "")}" aria-label="Date" />
-        <input type="time" name="time" value="${escapeHtml(task.time || "")}" aria-label="Time" />
-        <select name="priority" aria-label="Priority">${opt("high")}${opt("medium")}${opt("low")}</select>
-        <input name="category" value="${escapeHtml(task.category || "")}" placeholder="category" aria-label="Category" />
-        <div class="row-actions">
-          <button type="button" class="btn btn-small" data-action="cancel-edit">Cancel</button>
-          <button type="submit" class="btn btn-small btn-primary">Save</button>
-        </div>
-      </form>
-    </li>`;
-}
-
 function renderBoard() {
   state.boardStale = false;
   const visible = state.tasks.filter(matchesFilter).sort(compareTasks);
@@ -141,7 +115,7 @@ function renderBoard() {
     ul.innerHTML = list.length ? list.map(cardHtml).join("") : `<li class="empty">Nothing here</li>`;
     document.querySelector(`[data-count="${status}"]`).textContent = list.length;
   }
-  document.querySelector("[data-edit-form] input[name=title]")?.focus();
+  focusEditor($(".board"));
 }
 
 function render() {
@@ -234,19 +208,17 @@ async function toggleMic() {
 /* Plan my day                                                         */
 /* ------------------------------------------------------------------ */
 async function planMyDay() {
-  if (!hasKey(state.settings) || state.busy) return;
-  const today = localDate();
-  const open = state.tasks.filter((t) => t.status !== "done" && (!t.date || t.date === today));
-  if (!open.length) {
-    showStatus("No open tasks for today to plan.", "info");
+  if (state.busy) return;
+  if (!hasKey(state.settings)) {
+    showStatus("Add a Groq API key in Settings to use Plan my day.", "info");
     return;
   }
   setBusy(true, "Planning your day…");
   try {
-    const plan = await planDay(open, state.settings);
-    await actions.applyPlan(plan, today);
+    const count = await actions.planToday(state.tasks, state.settings);
     await reload();
-    showStatus(`Scheduled ${plan.size} task${plan.size === 1 ? "" : "s"}.`, "ok");
+    if (count) showStatus(`Scheduled ${count} task${count === 1 ? "" : "s"}.`, "ok");
+    else showStatus("No open tasks for today to plan.", "info");
   } catch (err) {
     showStatus(err.message, "error");
   } finally {
@@ -257,15 +229,8 @@ async function planMyDay() {
 /* ------------------------------------------------------------------ */
 /* What I did today                                                    */
 /* ------------------------------------------------------------------ */
-function doneToday() {
-  const today = localDate();
-  return state.tasks
-    .filter((t) => t.status === "done" && t.completedAt && localDate(new Date(t.completedAt)) === today)
-    .sort((a, b) => a.completedAt.localeCompare(b.completedAt));
-}
-
 function openDoneLog() {
-  const items = doneToday();
+  const items = doneToday(state.tasks);
   $("#doneList").innerHTML = items.length
     ? items.map((t) => `<li dir="auto">${escapeHtml(t.title)}</li>`).join("")
     : `<li class="muted">Nothing completed yet today. You've got this!</li>`;
@@ -275,7 +240,7 @@ function openDoneLog() {
 
 async function copyDoneLog() {
   const date = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
-  const text = `Done today (${date}):\n` + doneToday().map((t) => `✓ ${t.title}`).join("\n");
+  const text = `Done today (${date}):\n` + doneToday(state.tasks).map((t) => `✓ ${t.title}`).join("\n");
   try {
     await navigator.clipboard.writeText(text);
     $("#copyDoneBtn").textContent = "Copied!";
@@ -330,7 +295,12 @@ function openSettings() {
   $("#setChatModel").value = s.chatModel;
   $("#setSttModel").value = s.sttModel;
   $("#setVoiceLang").value = s.voiceLang;
-  $("#settingsDialog").showModal();
+  $("#setTimeFormat").value = s.timeFormat;
+  $("#setRemindBefore").value = String(s.remindBefore);
+  $("#setMorning").checked = Boolean(s.morningSummary);
+  $("#setMorningTime").value = s.morningTime;
+  $("#setMorningTime").disabled = !s.morningSummary;
+  if (!$("#settingsDialog").open) $("#settingsDialog").showModal();
 }
 
 async function saveSettingsFromForm() {
@@ -340,6 +310,10 @@ async function saveSettingsFromForm() {
     chatModel: $("#setChatModel").value.trim() || store.defaultSettings().chatModel,
     sttModel: $("#setSttModel").value,
     voiceLang: $("#setVoiceLang").value,
+    timeFormat: $("#setTimeFormat").value === "24h" ? "24h" : "12h",
+    remindBefore: [0, 5, 10, 30].includes(Number($("#setRemindBefore").value)) ? Number($("#setRemindBefore").value) : 0,
+    morningSummary: $("#setMorning").checked,
+    morningTime: /^\d{2}:\d{2}$/.test($("#setMorningTime").value) ? $("#setMorningTime").value : "09:00",
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
   });
   $("#setKey").value = ""; // don't leave the key sitting in the DOM
@@ -425,17 +399,9 @@ function setupEvents() {
     const form = e.target.closest("[data-edit-form]");
     if (!form) return;
     e.preventDefault();
-    const id = form.closest(".card").dataset.id;
-    const fd = new FormData(form);
-    const title = String(fd.get("title") || "").trim();
-    if (!title) return;
-    await actions.editTask(id, {
-      title: title.slice(0, 200),
-      date: fd.get("date") || null,
-      time: fd.get("time") || null,
-      priority: fd.get("priority"),
-      category: String(fd.get("category") || "").trim().toLowerCase().slice(0, 30) || "general",
-    });
+    const patch = patchFromForm(form);
+    if (!patch) return;
+    await actions.editTask(form.dataset.id, patch);
     state.editingId = null;
     await reload();
   });
@@ -465,6 +431,7 @@ function setupEvents() {
     input.type = show ? "text" : "password";
     $("#toggleKeyBtn").textContent = show ? "Hide" : "Show";
   });
+  $("#setMorning").addEventListener("change", (e) => ($("#setMorningTime").disabled = !e.target.checked));
   $("#settingsCancel").addEventListener("click", () => $("#settingsDialog").close());
   $("#openWelcomeBtn").addEventListener("click", () => {
     $("#settingsDialog").close();
@@ -486,8 +453,17 @@ function setupEvents() {
     render();
   });
 
+  // The popup's gear button opens this tab at #settings.
+  window.addEventListener("hashchange", openSettingsFromHash);
+
   // Keep greeting / overdue state fresh while the tab stays open.
   setInterval(render, 60 * 1000);
+}
+
+function openSettingsFromHash() {
+  if (location.hash !== "#settings") return;
+  history.replaceState(null, "", location.pathname); // so a reload doesn't reopen it
+  openSettings();
 }
 
 /* ------------------------------------------------------------------ */
@@ -501,6 +477,7 @@ async function init() {
   await renderBanner();
   render();
   $("#taskInput").focus();
+  openSettingsFromHash();
 }
 
 init();

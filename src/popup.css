@@ -1,0 +1,119 @@
+/* popup.css — toolbar popup (400 × 600). Tokens + shared components come from theme.css. */
+
+html, body { width: 400px; height: 600px; overflow: hidden; }
+body { min-height: 0; position: relative; }
+
+.popup { height: 600px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+
+/* 1. Header */
+.pp-header { height: 44px; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.pp-now { font-size: 12px; color: var(--text-2); margin-top: 1px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pp-icon-btn {
+  width: 44px; height: 44px; flex-shrink: 0; display: grid; place-items: center; cursor: pointer;
+  border: 1px solid var(--border-2); border-radius: 12px; background: var(--surface-2); color: var(--text);
+}
+.pp-icon-btn:hover { background: var(--surface-btn); border-color: var(--border-3); }
+
+/* 2. Capture row */
+.pp-capture { flex-shrink: 0; height: 44px; display: flex; align-items: center; gap: 8px; }
+.pp-mic {
+  width: 44px; height: 44px; flex-shrink: 0; border-radius: 50%; border: none; cursor: pointer;
+  background: var(--accent); color: var(--on-accent); display: grid; place-items: center;
+  transition: transform 0.1s, background 0.15s;
+}
+.pp-mic:hover { background: #D4F75C; }
+.pp-mic:active { transform: scale(0.95); }
+.pp-mic:focus-visible { outline-offset: 3px; }
+.pp-mic .ic-stop { display: none; }
+.pp-mic.busy { opacity: 0.6; cursor: progress; }
+
+.pp-input { flex: 1; min-width: 0; display: flex; gap: 8px; }
+.pp-input .task-input { flex: 1; min-width: 0; height: 44px; padding: 0 10px 0 12px; font-size: 13.5px; }
+.pp-input .btn { height: 44px; padding: 0 14px; font-size: 15px; }
+
+.pp-rec {
+  display: none; flex: 1; min-width: 0; height: 44px; align-items: center; gap: 10px; padding: 0 14px;
+  background: var(--surface-1); border: 1px solid var(--border-2); border-radius: var(--radius-sm);
+}
+.pp-wave { flex: 1; min-width: 0; height: 28px; width: auto; }
+.pp-rec-label { font-size: 14px; color: var(--text-2); flex: 1; }
+.pp-rec-timer { font: 600 13px var(--font-body); font-variant-numeric: tabular-nums; color: var(--text); }
+
+/* Recording / transcribing: the input row turns into the recorder; the mic becomes Stop. */
+.pp-capture.is-recording .pp-input, .pp-capture.is-transcribing .pp-input { display: none; }
+.pp-capture.is-recording .pp-rec, .pp-capture.is-transcribing .pp-rec { display: flex; }
+.pp-capture.is-recording .pp-rec-label { display: none; }
+.pp-capture.is-transcribing .pp-rec-timer { display: none; }
+.pp-capture.is-recording .pp-mic { animation: pulse 1.4s infinite; }
+.pp-capture.is-recording .pp-mic .ic-mic { display: none; }
+.pp-capture.is-recording .pp-mic .ic-stop { display: block; }
+
+/* 3. Tabs */
+.pp-tabs { flex-shrink: 0; display: flex; gap: 2px; border-bottom: 1px solid var(--border-1); }
+.pp-tab {
+  flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 36px; padding: 0 4px; border: none; background: none; cursor: pointer;
+  font: 500 13px var(--font-body); color: var(--text-2);
+  border-bottom: 2px solid transparent; margin-bottom: -1px;
+}
+.pp-tab:hover { color: var(--text); }
+.pp-tab[aria-selected="true"] { color: var(--text); font-weight: 600; border-bottom-color: var(--accent); }
+.pp-tab:focus-visible { outline-offset: -2px; border-radius: 6px; }
+.pp-count {
+  min-width: 20px; height: 18px; padding: 0 6px; border-radius: 999px; display: inline-grid; place-items: center;
+  font: 600 11px var(--font-body); font-variant-numeric: tabular-nums; background: var(--surface-btn); color: var(--text-2);
+}
+.pp-tab[aria-selected="true"] .pp-count { color: var(--text); }
+.pp-count.alert { background: rgba(248, 113, 113, 0.16); color: var(--danger); }
+
+.pp-done-bar { flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; font-size: 13px; color: var(--text-2); margin: -4px 2px; }
+
+/* 4. Task list: the only thing that scrolls */
+.pp-list {
+  flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: -4px -4px 0; padding: 4px;
+  display: flex; flex-direction: column; gap: 6px;
+}
+.pp-row {
+  min-height: 52px; display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 8px; flex-shrink: 0;
+  background: var(--surface-2); border: 1px solid var(--border-1); border-radius: var(--radius-sm);
+}
+.pp-row.done { background: transparent; }
+.pp-row.editing { padding: 10px; display: block; border-color: var(--border-3); }
+
+.pp-status {
+  width: 32px; height: 32px; flex-shrink: 0; display: grid; place-items: center; cursor: pointer;
+  border: none; background: none; border-radius: 50%; color: var(--text-3); padding: 0;
+}
+.pp-status:hover { background: var(--surface-btn); }
+.pp-status .lime { color: var(--accent); }
+
+.pp-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.pp-title {
+  display: block; width: 100%; text-align: start; padding: 0; border: none; background: none; cursor: text;
+  font: 500 14px/1.3 var(--font-body); color: var(--text);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: plaintext;
+}
+.pp-title:hover { text-decoration: underline; text-decoration-color: var(--border-3); text-underline-offset: 3px; }
+.pp-title:focus-visible { outline-offset: 1px; border-radius: 4px; }
+.pp-row.done .pp-title { color: var(--text-3); text-decoration: line-through; }
+
+/* Meta wraps into a hidden 2nd line, so the tag only shows when it fits whole. */
+.pp-meta {
+  display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; row-gap: 8px;
+  height: 18px; overflow: hidden; font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums;
+}
+.pp-meta > * { flex-shrink: 0; }
+.pp-meta .overdue { color: var(--danger); }
+.pp-meta .doing { color: var(--text); font-weight: 600; }
+.pp-row.done .pp-meta { color: var(--text-3); }
+
+.pp-row .edit-form input[name="title"] { font-size: 14px; }
+
+.pp-empty { margin: auto 0; padding: 24px 16px; text-align: center; color: var(--text-2); font-size: 14px; line-height: 1.5; }
+
+/* Toast sits above the footer (styles: .toast in theme.css) */
+.pp-toast { position: absolute; left: 16px; right: 16px; bottom: 72px; z-index: 10; }
+
+/* 5. Footer */
+.pp-footer { flex-shrink: 0; display: flex; gap: 10px; }
+.pp-foot-btn { flex: 1; height: 44px; font-size: 14px; font-weight: 600; }

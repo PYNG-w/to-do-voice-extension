@@ -4,6 +4,7 @@
  */
 
 import { localDate } from "./parser.js";
+import { formatTime } from "./time.js";
 
 /** Escape user text before putting it into innerHTML. */
 export function escapeHtml(value) {
@@ -55,6 +56,79 @@ export function compareTasks(a, b) {
   const tb = b.time || "99:99";
   if (ta !== tb) return ta < tb ? -1 : 1;
   return (a.createdAt || "").localeCompare(b.createdAt || "");
+}
+
+/* ------------------------------------------------------------------ */
+/* Views: the one definition of Today / Upcoming / Overdue / Done,      */
+/* shared by the popup, board, side panel and toolbar badge.            */
+/* ------------------------------------------------------------------ */
+
+const completedOn = (task, ymd) => Boolean(task.completedAt) && localDate(new Date(task.completedAt)) === ymd;
+
+/**
+ * Is `task` in `view`?
+ *  today:    dated today (any status). Undated tasks count as today while open,
+ *            and when done only if they were completed today.
+ *  upcoming: dated after today.
+ *  overdue:  not done, and its date (or today's time) has passed.
+ *  done:     completed today, whatever its date.
+ *  all:      everything.
+ */
+export function inView(task, view, today = localDate()) {
+  switch (view) {
+    case "today":
+      if (task.date) return task.date === today;
+      return task.status !== "done" || completedOn(task, today);
+    case "upcoming":
+      return Boolean(task.date) && task.date > today;
+    case "overdue":
+      return isOverdue(task);
+    case "done":
+      return task.status === "done" && completedOn(task, today);
+    default:
+      return true;
+  }
+}
+
+/** Tasks in a view, sorted: open first by date/time, then done; the Done view is newest first. */
+export function tasksInView(tasks, view) {
+  const today = localDate();
+  const list = tasks.filter((t) => inView(t, view, today));
+  if (view === "done") return list.sort((a, b) => b.completedAt.localeCompare(a.completedAt));
+  const open = list.filter((t) => t.status !== "done").sort(compareTasks);
+  const done = list.filter((t) => t.status === "done").sort(compareTasks);
+  return [...open, ...done];
+}
+
+/** Tab counts: open tasks for today / upcoming / overdue, and tasks done today. */
+export function viewCounts(tasks) {
+  const today = localDate();
+  const count = (view, openOnly) =>
+    tasks.filter((t) => inView(t, view, today) && (!openOnly || t.status !== "done")).length;
+  return { today: count("today", true), upcoming: count("upcoming", true), overdue: count("overdue", true), done: count("done") };
+}
+
+/** Side panel list: open tasks for today plus anything overdue. Sorted. */
+export function todaysOpenTasks(tasks) {
+  const today = localDate();
+  return tasks
+    .filter((t) => t.status !== "done" && (inView(t, "today", today) || isOverdue(t)))
+    .sort(compareTasks);
+}
+
+/** Tasks completed today, oldest first (the "What I did today" log). */
+export function doneToday(tasks) {
+  return tasksInView(tasks, "done").reverse();
+}
+
+/** "10:00 AM" for today's view, "Mon, 8 Dec · 10:00 AM" elsewhere (or just the date). */
+export function whenLabel(task, settings, { withDate = true } = {}) {
+  const time = task.time ? formatTime(task.time, settings) : "";
+  if (!withDate || !task.date) return time;
+  const day = parseLocalDate(task.date).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+  const [wd, ...rest] = day.split(" ");
+  const date = `${wd}, ${rest.join(" ")}`;
+  return time ? `${date} · ${time}` : date;
 }
 
 /** Time-of-day greeting. */

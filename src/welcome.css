@@ -1,55 +1,51 @@
-/* welcome.css — onboarding page. Reuses the theme, buttons and mic styles from app.css. */
+/* welcome.css — onboarding page. Tokens + shared components come from theme.css; board styles from app.css. */
 @import url("app.css");
 
 .welcome { max-width: 720px; margin: 0 auto; padding: 36px 24px 64px; }
 
 .welcome-header { display: flex; align-items: center; gap: 16px; margin-bottom: 28px; }
-.welcome-header img { border-radius: 14px; }
-.welcome-header h1 { margin: 0; font-size: 26px; }
-.tagline { margin: 2px 0 0; color: var(--muted); }
+.welcome-header .brand-mark { width: 56px; height: 56px; }
+.welcome-header h1 { margin: 0; font-size: 28px; }
+.tagline { margin: 2px 0 0; color: var(--text-2); }
 .skip { margin-left: auto; }
 
 .step {
-  display: flex; gap: 16px; background: var(--surface); border: 1px solid var(--border);
-  border-radius: 16px; padding: 18px 20px; margin-bottom: 14px; box-shadow: var(--shadow);
+  display: flex; gap: 16px; background: var(--surface-2); border: 1px solid var(--border-1);
+  border-radius: var(--radius-md); padding: 18px 20px; margin-bottom: 14px;
 }
-.step.done { border-color: var(--accent); }
+.step.done { border-color: var(--border-3); }
 .step-num {
   width: 30px; height: 30px; border-radius: 50%; flex-shrink: 0; display: grid; place-items: center;
-  background: var(--accent-soft); color: var(--accent); font-weight: 700;
+  background: var(--surface-btn); border: 1px solid var(--border-2); color: var(--text);
+  font: 700 14px var(--font-head);
 }
-.step.done .step-num { background: var(--accent); color: #fff; }
+.step.done .step-num { background: var(--text); border-color: var(--text); color: var(--on-accent); }
 .step-body { flex: 1; min-width: 0; }
-.step h2 { margin: 2px 0 6px; font-size: 17px; }
-.step p { margin: 0 0 12px; color: var(--muted); }
-.step a { color: var(--accent); }
+.step h2 { margin: 2px 0 6px; font-size: 18px; }
+.step p { margin: 0 0 12px; color: var(--text-2); }
 .optional {
-  font-size: 11px; font-weight: 500; color: var(--muted); border: 1px solid var(--border);
+  font: 500 11px var(--font-body); color: var(--text-2); border: 1px solid var(--border-2);
   border-radius: 6px; padding: 1px 6px; margin-left: 6px; vertical-align: middle;
 }
 
 .key-row { display: flex; gap: 6px; align-items: center; }
 .key-row input {
-  flex: 1; min-width: 0; padding: 9px 10px; font: inherit; font-size: 14px;
-  border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); color: var(--text);
+  flex: 1; min-width: 0; padding: 9px 10px; font: 400 14px var(--font-body);
+  border: 1px solid var(--border-2); border-radius: 8px; background: var(--surface-1); color: var(--text);
 }
-.hint { display: block; margin-top: 6px; font-size: 12px; color: var(--muted); }
+.key-row input:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
 
 .result { margin: 10px 0 0 !important; font-size: 14px; min-height: 0; }
 .result:empty { display: none; }
-.result.ok { color: var(--accent) !important; }
+.result.ok { color: var(--text) !important; }
 .result.error { color: var(--danger) !important; }
 
 .try-row { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+.try-row .mic-btn { width: 52px; height: 52px; }
 .try-tasks { margin: 10px 0 12px; padding-left: 20px; }
 .try-tasks li { margin-bottom: 4px; unicode-bidi: plaintext; }
-.try-tasks .meta { color: var(--muted); font-size: 13px; }
+.try-tasks .meta { color: var(--text-2); font-size: 13px; }
 
-.tips { margin: 0 0 14px; padding-left: 20px; color: var(--muted); }
+.tips { margin: 0 0 14px; padding-left: 20px; color: var(--text-2); }
 .tips li { margin-bottom: 8px; }
 .tips strong { color: var(--text); }
-kbd {
-  font: 600 12px ui-monospace, SFMono-Regular, Menlo, monospace; padding: 2px 6px;
-  border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 6px; background: var(--surface-2); color: var(--text);
-}
-.link-btn { background: none; border: none; color: var(--accent); font: inherit; font-size: 14px; cursor: pointer; text-decoration: underline; padding: 0 4px; }

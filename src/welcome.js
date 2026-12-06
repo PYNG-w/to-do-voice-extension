@@ -13,6 +13,7 @@ import { parseTasks } from "./parser.js";
 import { saveNewTasks } from "./tasks.js";
 import { createVoiceCapture, requestMicAccess, micPermission } from "./recorder.js";
 import { escapeHtml, friendlyDate } from "./format.js";
+import { formatTime } from "./time.js";
 
 const $ = (sel) => document.querySelector(sel);
 let settings = store.defaultSettings();
@@ -39,7 +40,7 @@ async function showMicState() {
 async function allowMic() {
   try {
     await requestMicAccess(); // opens + immediately stops the mic
-    setResult($("#micResult"), "✓ Microphone allowed. Voice will work in the app tab and side panel.", "ok");
+    setResult($("#micResult"), "✓ Microphone allowed. Voice will work in the popup, app tab and side panel.", "ok");
     markDone("#stepMic");
     $("#micAllowBtn").textContent = "Microphone allowed ✓";
   } catch (err) {
@@ -122,7 +123,7 @@ async function tryIt() {
   );
   $("#tryTasks").innerHTML = tasks
     .map((t) => {
-      const when = [t.date ? friendlyDate(t.date) : "", t.time || ""].filter(Boolean).join(" · ");
+      const when = [t.date ? friendlyDate(t.date) : "", formatTime(t.time, settings)].filter(Boolean).join(" · ");
       return `<li dir="auto"><strong>${escapeHtml(t.title)}</strong>
         <span class="meta">${escapeHtml(when)} · ${escapeHtml(t.priority)} · ${escapeHtml(t.category)}</span></li>`;
     })

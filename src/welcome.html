@@ -5,12 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Welcome to Pyng</title>
   <link rel="icon" href="../icons/icon48.png" />
+  <link rel="stylesheet" href="theme.css" />
   <link rel="stylesheet" href="welcome.css" />
 </head>
 <body>
   <main class="welcome">
     <header class="welcome-header">
-      <img src="../icons/icon128.png" alt="" width="56" height="56" />
+      <img class="brand-mark" src="../assets/logo-mark.svg" alt="" width="56" height="56" />
       <div>
         <h1>Welcome to Pyng</h1>
         <p class="tagline">Speak your day in English or Urdu. AI turns it into tasks.</p>
@@ -23,7 +24,7 @@
       <div class="step-num">1</div>
       <div class="step-body">
         <h2>Allow the microphone</h2>
-        <p>Chrome asks once here, then voice works everywhere in Pyng, including the side panel.</p>
+        <p>Chrome asks once here, then voice works everywhere in Pyng, including the toolbar popup and side panel.</p>
         <button id="micAllowBtn" class="btn btn-primary">Allow microphone</button>
         <p id="micResult" class="result" role="status" aria-live="polite"></p>
       </div>
@@ -75,7 +76,7 @@
           <li>Press <kbd id="shortcutKey">Alt+Shift+P</kbd> on any page to open the side panel and start recording.
             <button id="changeShortcutBtn" class="link-btn">Change shortcut</button></li>
           <li>Select text on any page → right-click → <strong>Add to Pyng</strong>.</li>
-          <li><strong>Pin Pyng:</strong> click the puzzle-piece icon 🧩 in the toolbar, then the pin next to Pyng. Click the purple P to open your board.</li>
+          <li><strong>Pin Pyng:</strong> click the puzzle-piece icon 🧩 in the toolbar, then the pin next to Pyng. Click the Pyng icon to open the quick popup, then <strong>Open full board</strong> for everything else.</li>
         </ul>
         <button id="finishBtn" class="btn btn-primary">Open my board</button>
       </div>

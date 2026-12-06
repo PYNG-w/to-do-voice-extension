@@ -27,7 +27,7 @@ export const MIC_HELP =
   "or go to chrome://settings/content/microphone and allow Pyng. " +
   "On macOS also check System Settings → Privacy & Security → Microphone → Google Chrome.";
 
-const MAX_RECORDING_MS = 2 * 60 * 1000; // auto-stop long recordings
+const MAX_RECORDING_MS = 2 * 60 * 1000; // default auto-stop for long recordings
 
 /** Turn getUserMedia / Web Speech errors into VoiceErrors. */
 function toVoiceError(err) {
@@ -65,7 +65,17 @@ export async function requestMicAccess() {
   }
 }
 
-export function createVoiceCapture({ canvas, onStateChange = () => {}, onInterim = () => {}, onTick = () => {} } = {}) {
+/**
+ * Options: canvas (waveform), maxMs (auto-stop),
+ * onStateChange(state), onInterim(text), onTick(seconds).
+ */
+export function createVoiceCapture({
+  canvas,
+  maxMs = MAX_RECORDING_MS,
+  onStateChange = () => {},
+  onInterim = () => {},
+  onTick = () => {},
+} = {}) {
   const wave = canvas ? createWaveform(canvas) : null;
   let state = "idle"; // "idle" | "recording" | "transcribing"
   let stopFn = null;
@@ -108,7 +118,7 @@ export function createVoiceCapture({ canvas, onStateChange = () => {}, onInterim
     const stopped = new Promise((resolve) => (recorder.onstop = resolve));
 
     stopFn = () => recorder.state !== "inactive" && recorder.stop();
-    autoStop = setTimeout(stopFn, MAX_RECORDING_MS);
+    autoStop = setTimeout(stopFn, maxMs);
     recorder.start();
     wave?.start(stream);
     setState("recording");
@@ -160,7 +170,7 @@ export function createVoiceCapture({ canvas, onStateChange = () => {}, onInterim
       };
 
       stopFn = () => rec.stop();
-      autoStop = setTimeout(stopFn, MAX_RECORDING_MS);
+      autoStop = setTimeout(stopFn, maxMs);
       try {
         rec.start();
       } catch (err) {
