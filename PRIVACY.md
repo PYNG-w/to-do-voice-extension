@@ -1,6 +1,6 @@
 # Privacy Policy: Pyng
 
-_Last updated: 6 December 2026 (v1.3)_
+_Last updated: 6 December 2026 (v1.4)_
 
 Pyng is built to be local-first. Here is exactly what happens with your data.
 
@@ -19,12 +19,15 @@ Data leaves your browser only when you use an AI feature **and** have added your
 | Feature | Sent to | What is sent |
 |---|---|---|
 | Voice input (with key) | Your chosen provider (Groq) | The audio clip you recorded |
-| AI task parsing | Your chosen provider (Groq) | The text you typed or spoke, plus the current date, time and time zone |
+| AI task parsing (including spoken reminders) | Your chosen provider (Groq) | The text you typed or spoke, plus the current date, time and time zone |
+| Voice/text commands ("gym done", "snooze gym 1 hour") | Your chosen provider (Groq) | The text, plus your open tasks' id, title, date and time, so the AI can tell which task you mean. **Only** sent when the text sounds like a command (e.g. it contains "done", "ho gaya", "snooze", "baad", "shift", "delete"); otherwise no task titles are sent |
 | "Add to Pyng" (right-click on selected text) | Your chosen provider (Groq) | Only the text you selected, and only when you click the menu item |
 | Welcome page "Test & save" | Your chosen provider (Groq) | One tiny test message ("Reply with OK.") |
 | Plan my day | Your chosen provider (Groq) | Today's open tasks (id, title, priority, category, time) and the current time |
 
 These requests go directly from your browser to the provider (`https://api.groq.com`), authenticated with **your** key. The provider's own privacy policy applies to that data: <https://groq.com/privacy-policy/>.
+
+**Pyng only listens when you press the mic button or the keyboard shortcut.** It never records in the background.
 
 **Without a key,** voice input uses your browser's built-in speech recognition (the Web Speech API). In Chrome, that audio is processed by Google's speech service under Google's terms. Pyng itself sends nothing.
 
@@ -38,6 +41,7 @@ These requests go directly from your browser to the provider (`https://api.groq.
 
 - `storage`: save tasks and settings locally.
 - `alarms`, `notifications`: task reminders (with "Mark done" / "Snooze" buttons), the missed-reminders and optional morning-summary notifications, the "Added: …" confirmation, and a once-a-minute check that keeps the toolbar badge up to date. Notifications are created locally by Chrome; nothing is sent anywhere.
+- `offscreen`: a hidden extension page that plays reminder sounds (Chrome's background worker can't play audio). The sounds are generated in the browser; nothing is downloaded or sent.
 - `sidePanel`: the compact side panel.
 - `contextMenus`: the "Add to Pyng" right-click item. Pyng reads the selected text only when you click it, and has no access to page contents otherwise.
 - `https://api.groq.com/*`: send AI requests to Groq.

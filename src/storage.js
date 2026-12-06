@@ -9,9 +9,13 @@ const TASKS_KEY = "tasks";
 const SETTINGS_KEY = "settings";
 const UI_KEY = "ui"; // small UI flags, e.g. dismissed banner
 
+// Bumped when stored settings need a one-off upgrade (see upgradeSettings).
+export const SETTINGS_VERSION = 2;
+
 /** Default settings. The API key is always empty until the user pastes one. */
 export function defaultSettings() {
   return {
+    settingsVersion: SETTINGS_VERSION,
     provider: "groq",
     apiKey: "",
     chatModel: "openai/gpt-oss-120b",
@@ -20,17 +24,45 @@ export function defaultSettings() {
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     userName: "",
     timeFormat: "12h", // "12h" | "24h" (display only)
-    remindBefore: 0, // minutes before a task's time: 0 | 5 | 10 | 30
+    remindBefore: 0, // default reminder, minutes before a task's time: 0 | 5 | 10 | 30 | 60
+    notifSnooze: 10, // a notification's Snooze button: 10 | 30 | 60 minutes
     morningSummary: false,
     morningTime: "09:00",
+    sound: true, // play a sound when a reminder fires
+    soundTone: "ping", // "chime" | "ping" | "alarm" (sounds.js)
+    soundVolume: 70, // 0–100
+    keepRinging: false, // ring again every 30 s (max 3 times) until handled
+    confirmSound: true, // soft sound in the page when a voice task/command succeeds
   };
+}
+
+/**
+ * Stored settings → full settings with defaults, upgraded once:
+ *  v2 (Pyng 1.4): time format goes back to 12-hour for everyone; a 24-hour
+ *  choice counts only if it was made after this update.
+ */
+export function upgradeSettings(stored) {
+  const settings = { ...defaultSettings(), ...(stored || {}) };
+  if (!(Number(stored?.settingsVersion) >= SETTINGS_VERSION)) {
+    settings.timeFormat = "12h";
+    settings.settingsVersion = SETTINGS_VERSION;
+  }
+  return settings;
 }
 
 /* ---------------------------- Settings ---------------------------- */
 
 export async function getSettings() {
   const data = await chrome.storage.local.get(SETTINGS_KEY);
-  return { ...defaultSettings(), ...(data[SETTINGS_KEY] || {}) };
+  return upgradeSettings(data[SETTINGS_KEY]);
+}
+
+/** Save the upgrade (if any) so it happens once. Called by the service worker on install/update. */
+export async function migrateSettings() {
+  const data = await chrome.storage.local.get(SETTINGS_KEY);
+  if (Number(data[SETTINGS_KEY]?.settingsVersion) >= SETTINGS_VERSION) return false;
+  await chrome.storage.local.set({ [SETTINGS_KEY]: upgradeSettings(data[SETTINGS_KEY]) });
+  return true;
 }
 
 export async function saveSettings(partial) {
@@ -95,7 +127,7 @@ export function onSettingsChanged(cb) {
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === "local" && changes[SETTINGS_KEY]) {
       const { newValue, oldValue } = changes[SETTINGS_KEY];
-      cb({ ...defaultSettings(), ...(newValue || {}) }, { ...defaultSettings(), ...(oldValue || {}) });
+      cb(upgradeSettings(newValue), upgradeSettings(oldValue));
     }
   });
 }

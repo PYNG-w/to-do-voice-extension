@@ -1,40 +1,73 @@
 /**
- * reminders.js — create, clear and rebuild chrome.alarms for tasks, plus the
- * morning-summary alarm and the missed-reminder check.
+ * reminders.js — when each task's reminder rings, and the chrome.alarms that ring it.
+ * Also the morning-summary alarm and the missed-reminder check.
  *
- * Each timed task gets one alarm named "task-<id>". Used by every view and
- * the service worker, so it must not touch the DOM.
+ * Each task with a reminder gets one alarm named "task-<id>". Used by every
+ * view and the service worker, so it must not touch the DOM.
  *
- * When a reminder fires: the task's time minus settings.remindBefore minutes.
- * If that moment has passed but the task's time hasn't, it fires at the task's time.
+ * The time comes from task.remind (see parser.js normalizeRemind):
+ *   default → task time − Settings "Remind me" minutes
+ *   at      → task time
+ *   before  → task time − remind.minutes
+ *   custom  → remind.at (an exact moment; also what a snooze sets)
+ * Alarms are never set in the past. An offset reminder that is already past
+ * (e.g. "1 hr before" with 20 min to go) rings at the task's time instead,
+ * unless it already rang (task.remindedAt).
  */
 
 import { getTasks, getSettings } from "./storage.js";
+import { normalizeRemind } from "./parser.js";
+import { localMs } from "./time.js";
 
 const PREFIX = "task-";
+const MIN = 60 * 1000;
 export const MORNING_ALARM = "pyng-morning";
 
 export const alarmName = (id) => PREFIX + id;
 export const taskIdFromAlarm = (name) =>
   name && name.startsWith(PREFIX) ? name.slice(PREFIX.length) : null;
 
-/** Convert a task's local date + time into a timestamp (ms), or null. */
-export function taskTimestamp(task) {
-  if (!task || !task.date || !task.time) return null;
-  const [y, m, d] = task.date.split("-").map(Number);
-  const [hh, mm] = task.time.split(":").map(Number);
-  const when = new Date(y, m - 1, d, hh, mm, 0, 0);
-  const ts = when.getTime();
-  return Number.isNaN(ts) ? null : ts;
+/** A task's local date + time as a timestamp (ms), or null. */
+export const taskTimestamp = (task) => (task ? localMs(task.date, task.time) : null);
+
+/** The task's remind setting, always valid ({ mode: "default" } if missing). */
+export const remindOf = (task) => normalizeRemind(task?.remind);
+
+/** Minutes before the task's time for offset modes; null for "none" / "custom". */
+function offsetMinutes(remind, settings) {
+  if (remind.mode === "at") return 0;
+  if (remind.mode === "before") return remind.minutes;
+  if (remind.mode === "default") return Number(settings?.remindBefore) || 0;
+  return null;
 }
 
-const offsetMs = (settings) => (Number(settings?.remindBefore) || 0) * 60 * 1000;
-
-/** When this task's reminder is due (ms), ignoring whether that is in the past. Null if none. */
+/**
+ * When this task's reminder is due (ms). May be in the past.
+ * Null if there is none: done, "none", or an offset with no date + time to count from.
+ */
 export function reminderDue(task, settings) {
   if (!task || task.status === "done") return null;
+  const remind = remindOf(task);
+  if (remind.mode === "none") return null;
+  if (remind.mode === "custom") return Date.parse(remind.at);
   const at = taskTimestamp(task);
-  return at === null ? null : at - offsetMs(settings);
+  return at === null ? null : at - offsetMinutes(remind, settings) * MIN;
+}
+
+/** Has the reminder that was due at `due` already rung? */
+const rang = (task, due) => {
+  const t = Date.parse(task.remindedAt || "");
+  return !Number.isNaN(t) && t >= due;
+};
+
+/** The next time this task's reminder will ring (ms, in the future), or null. */
+export function nextReminderAt(task, settings, now = Date.now()) {
+  const due = reminderDue(task, settings);
+  if (due === null) return null;
+  if (due > now) return due;
+  if (rang(task, due) || remindOf(task).mode === "custom") return null;
+  const at = taskTimestamp(task);
+  return at !== null && at > now ? at : null;
 }
 
 /** Clear any existing alarm for this task. */
@@ -42,23 +75,11 @@ export async function clearReminder(id) {
   await chrome.alarms.clear(alarmName(id));
 }
 
-/**
- * Set (or reset) the alarm for one task. Skips tasks that are done, have no
- * date/time, or whose time has passed. `at` (ms) forces an exact moment (snooze).
- */
-export async function setReminder(task, { settings, at } = {}) {
+/** Set (or reset) the alarm for one task from its remind setting. */
+export async function setReminder(task, { settings } = {}) {
   await clearReminder(task.id);
-  if (task.status === "done") return;
-  const now = Date.now();
-  let when = at;
-  if (!when) {
-    const taskAt = taskTimestamp(task);
-    if (!taskAt || taskAt <= now) return;
-    const due = taskAt - offsetMs(settings || (await getSettings()));
-    when = due > now ? due : taskAt;
-  }
-  if (when <= now) return;
-  await chrome.alarms.create(alarmName(task.id), { when });
+  const when = nextReminderAt(task, settings || (await getSettings()));
+  if (when !== null) await chrome.alarms.create(alarmName(task.id), { when });
 }
 
 /** Wipe every task alarm and recreate them from storage (e.g. after "Remind me" changes). */
@@ -71,12 +92,12 @@ export async function rebuildReminders() {
   await Promise.all(tasks.map((t) => setReminder(t, { settings })));
 }
 
-/** Open tasks whose reminder was due in (since, now]: missed while Chrome was closed. */
+/** Open tasks whose reminder was due in (since, now] and hasn't rung: missed while Chrome was closed. */
 export function missedReminders(tasks, settings, since, now = Date.now()) {
   if (!since) return [];
   return tasks.filter((t) => {
     const due = reminderDue(t, settings);
-    return due !== null && due > since && due <= now;
+    return due !== null && due > since && due <= now && !rang(t, due);
   });
 }
 

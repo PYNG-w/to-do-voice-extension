@@ -14,39 +14,62 @@ body { min-height: 0; position: relative; }
 }
 .pp-icon-btn:hover { background: var(--surface-btn); border-color: var(--border-3); }
 
-/* 2. Capture row */
-.pp-capture { flex-shrink: 0; height: 44px; display: flex; align-items: center; gap: 8px; }
+/* 2. Voice capture: hero card, "Type instead" toggle, collapsible typed row */
+.pp-capture { flex-shrink: 0; display: flex; flex-direction: column; }
+
+.pp-hero {
+  display: flex; align-items: center; gap: 14px; padding: 14px;
+  background: var(--surface-3); border: 1px solid var(--border-2); border-radius: 16px;
+  transition: border-color 0.2s;
+}
 .pp-mic {
-  width: 44px; height: 44px; flex-shrink: 0; border-radius: 50%; border: none; cursor: pointer;
+  width: 64px; height: 64px; flex-shrink: 0; border-radius: 50%; border: none; cursor: pointer;
   background: var(--accent); color: var(--on-accent); display: grid; place-items: center;
   transition: transform 0.1s, background 0.15s;
 }
 .pp-mic:hover { background: #D4F75C; }
 .pp-mic:active { transform: scale(0.95); }
-.pp-mic:focus-visible { outline-offset: 3px; }
+.pp-mic:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .pp-mic .ic-stop { display: none; }
 .pp-mic.busy { opacity: 0.6; cursor: progress; }
 
-.pp-input { flex: 1; min-width: 0; display: flex; gap: 8px; }
-.pp-input .task-input { flex: 1; min-width: 0; height: 44px; padding: 0 10px 0 12px; font-size: 13.5px; }
-.pp-input .btn { height: 44px; padding: 0 14px; font-size: 15px; }
+.pp-hero-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pp-hero-title { font: 600 15px/1.3 var(--font-body); color: var(--text); white-space: nowrap; }
+.pp-hero-sub { font-size: 13px; line-height: 1.3; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pp-rec-timer { display: none; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text); }
 
-.pp-rec {
-  display: none; flex: 1; min-width: 0; height: 44px; align-items: center; gap: 10px; padding: 0 14px;
-  background: var(--surface-1); border: 1px solid var(--border-2); border-radius: var(--radius-sm);
+.pp-hero-wave { width: 96px; height: 32px; flex-shrink: 0; display: flex; align-items: center; }
+.pp-wave { width: 96px; height: 32px; }
+.pp-wave-idle { width: 100%; height: 100%; display: flex; align-items: center; justify-content: space-between; }
+.pp-wave-idle i { display: block; width: 3px; border-radius: 2px; background: var(--border-3); height: 6px; }
+.pp-wave-idle i:nth-child(3n + 2) { height: 12px; }
+.pp-wave-idle i:nth-child(4n + 3) { height: 18px; }
+.pp-wave:not([hidden]) + .pp-wave-idle { display: none; }
+
+/* Recording: lime border, Stop icon, timer instead of the hint, live waveform. */
+.pp-hero.is-recording { border-color: var(--accent); }
+.pp-hero.is-recording .pp-mic { animation: pulse 1.4s infinite; }
+.pp-hero.is-recording .pp-mic .ic-mic { display: none; }
+.pp-hero.is-recording .pp-mic .ic-stop { display: block; }
+.pp-hero.is-recording .pp-hero-hint { display: none; }
+.pp-hero.is-recording .pp-rec-timer { display: inline; }
+
+.pp-type-toggle {
+  align-self: center; margin-top: 6px; height: 28px; padding: 0 10px; border: none; border-radius: 8px;
+  background: none; cursor: pointer; font: 500 13px var(--font-body); color: var(--text-2);
 }
-.pp-wave { flex: 1; min-width: 0; height: 28px; width: auto; }
-.pp-rec-label { font-size: 14px; color: var(--text-2); flex: 1; }
-.pp-rec-timer { font: 600 13px var(--font-body); font-variant-numeric: tabular-nums; color: var(--text); }
+.pp-type-toggle:hover { color: var(--text); background: var(--surface-btn); }
+.pp-type-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+.pp-type-toggle[aria-expanded="true"] { color: var(--text); }
 
-/* Recording / transcribing: the input row turns into the recorder; the mic becomes Stop. */
-.pp-capture.is-recording .pp-input, .pp-capture.is-transcribing .pp-input { display: none; }
-.pp-capture.is-recording .pp-rec, .pp-capture.is-transcribing .pp-rec { display: flex; }
-.pp-capture.is-recording .pp-rec-label { display: none; }
-.pp-capture.is-transcribing .pp-rec-timer { display: none; }
-.pp-capture.is-recording .pp-mic { animation: pulse 1.4s infinite; }
-.pp-capture.is-recording .pp-mic .ic-mic { display: none; }
-.pp-capture.is-recording .pp-mic .ic-stop { display: block; }
+/* Collapsible row: 0fr → 1fr animates the height (reduced motion: theme.css drops transitions). */
+.pp-type { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.18s ease, opacity 0.18s ease; opacity: 0; }
+.pp-type.open { grid-template-rows: 1fr; opacity: 1; }
+.pp-type-inner { min-height: 0; overflow: hidden; display: flex; gap: 8px; padding-top: 0; transition: padding-top 0.18s ease; }
+.pp-type.open .pp-type-inner { padding-top: 8px; }
+.pp-capture.no-anim * { transition: none !important; }
+.pp-type-inner .task-input { flex: 1; min-width: 0; height: 44px; padding: 0 10px 0 12px; font-size: 13.5px; }
+.pp-type-inner .btn { height: 44px; padding: 0 14px; font-size: 15px; }
 
 /* 3. Tabs */
 .pp-tabs { flex-shrink: 0; display: flex; gap: 2px; border-bottom: 1px solid var(--border-1); }
@@ -78,6 +101,8 @@ body { min-height: 0; position: relative; }
   background: var(--surface-2); border: 1px solid var(--border-1); border-radius: var(--radius-sm);
 }
 .pp-row.done { background: transparent; }
+.pp-row.snoozing { flex-wrap: wrap; border-color: var(--border-3); }
+.pp-row.snoozing .snooze-menu { flex-basis: 100%; margin: 0 0 4px 40px; }
 .pp-row.editing { padding: 10px; display: block; border-color: var(--border-3); }
 
 .pp-status {

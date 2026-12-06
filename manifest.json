@@ -2,10 +2,11 @@
   "manifest_version": 3,
   "name": "Pyng",
   "short_name": "Pyng",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Speak your day in English or Urdu. AI turns it into tasks.",
   "minimum_chrome_version": "116",
-  "permissions": ["storage", "alarms", "notifications", "sidePanel", "contextMenus"],
+  "permissions": ["storage", "alarms", "notifications",
+    "offscreen", "sidePanel", "contextMenus"],
   "host_permissions": ["https://api.groq.com/*"],
   "background": {
     "service_worker": "src/background.js",

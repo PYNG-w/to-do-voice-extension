@@ -120,19 +120,55 @@
           <option value="24h">24-hour (15:00)</option>
         </select>
       </label>
-      <label>Remind me
+      <label>Remind me (default for new tasks)
         <select id="setRemindBefore">
           <option value="0">At the task's time</option>
           <option value="5">5 minutes before</option>
           <option value="10">10 minutes before</option>
           <option value="30">30 minutes before</option>
+          <option value="60">1 hour before</option>
+        </select>
+      </label>
+      <label>Snooze button in notifications
+        <select id="setNotifSnooze">
+          <option value="10">10 minutes</option>
+          <option value="30">30 minutes</option>
+          <option value="60">1 hour</option>
         </select>
       </label>
       <div class="setting-row">
         <label class="check-label"><input id="setMorning" type="checkbox" /> Morning summary</label>
-        <label class="inline-label">at <input id="setMorningTime" type="time" aria-label="Morning summary time" /></label>
+        <label class="inline-label">at <input id="setMorningTime" type="text" class="time-field" data-time-field list="pyng-times" placeholder="9:00 AM" maxlength="10" autocomplete="off" spellcheck="false" aria-label="Morning summary time" /></label>
       </div>
       <small class="hint setting-hint">A daily notification like “5 tasks today · first at 10:00 AM”. Reminders only fire while Chrome is running.</small>
+
+      <h3 class="modal-section">Sound</h3>
+      <div class="setting-row">
+        <label class="check-label"><input id="setSound" type="checkbox" /> Reminder sound</label>
+        <label class="inline-label">Tone
+          <select id="setSoundTone">
+            <option value="chime">Soft chime</option>
+            <option value="ping">Ping</option>
+            <option value="alarm">Alarm</option>
+          </select>
+        </label>
+      </div>
+      <div class="setting-row">
+        <label class="inline-label volume-label">Volume
+          <input id="setSoundVolume" type="range" min="0" max="100" step="5" />
+          <output id="soundVolumeOut" for="setSoundVolume">70%</output>
+        </label>
+        <button type="button" id="testSoundBtn" class="btn btn-small">Test sound</button>
+      </div>
+      <label class="check-label setting-check"><input id="setKeepRinging" type="checkbox" /> Keep ringing until I respond</label>
+      <small class="hint setting-hint">Rings again every 30 seconds (up to 3 times) until you Mark done, Snooze or close the reminder.</small>
+      <label class="check-label setting-check"><input id="setConfirmSound" type="checkbox" /> Confirmation sound</label>
+      <small class="hint setting-hint">A soft two-note tick when a voice task or command works.</small>
+      <div class="setting-row test-notif-row">
+        <button type="button" id="testNotifBtn" class="btn btn-small">Send test notification</button>
+        <span id="testNotifResult" class="hint" role="status" aria-live="polite"></span>
+      </div>
+
       <div class="modal-actions">
         <button type="button" id="openWelcomeBtn" class="btn btn-ghost modal-left">Open setup guide</button>
         <button type="button" id="settingsCancel" class="btn btn-ghost">Cancel</button>
@@ -152,5 +188,10 @@
   </dialog>
 
   <script type="module" src="app.js"></script>
+  <!-- Toast: "Reminder snoozed to 6:30 AM · Undo" -->
+  <div id="toast" class="toast app-toast" role="status" aria-live="polite">
+    <span data-toast-text></span>
+    <button type="button" data-toast-action hidden>Undo</button>
+  </div>
 </body>
 </html>

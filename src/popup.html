@@ -22,23 +22,38 @@
       </button>
     </header>
 
-    <!-- 2. Capture row: mic + input + Add (waveform + timer while recording) -->
-    <form id="addForm" class="pp-capture" autocomplete="off">
-      <button id="micBtn" class="pp-mic" type="button" aria-label="Start voice input" title="Speak (English, Urdu or both)">
-        <svg class="ic-mic" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
-        <svg class="ic-stop" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3" fill="currentColor"/></svg>
+    <!-- 2. Voice capture (hero) + optional typed input -->
+    <section class="pp-capture" aria-label="Add a task">
+      <div id="voiceCard" class="pp-hero">
+        <button id="micBtn" class="pp-mic" type="button" aria-label="Start voice capture" title="Speak (English, Urdu or both)">
+          <svg class="ic-mic" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+          <svg class="ic-stop" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3" fill="currentColor"/></svg>
+        </button>
+        <div class="pp-hero-text">
+          <div id="heroTitle" class="pp-hero-title" aria-live="polite">Tap to speak</div>
+          <div class="pp-hero-sub">
+            <span class="pp-hero-hint">English, Urdu or both</span>
+            <span id="micTimer" class="pp-rec-timer">00:00</span>
+          </div>
+        </div>
+        <div class="pp-hero-wave" aria-hidden="true">
+          <canvas id="wave" class="wave pp-wave" hidden></canvas>
+          <span class="pp-wave-idle"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+        </div>
+      </div>
+
+      <button id="typeToggle" class="pp-type-toggle" type="button" aria-expanded="false" aria-controls="typeRow">
+        <span aria-hidden="true">⌨</span> Type instead
       </button>
-      <div class="pp-input">
-        <label for="taskInput" class="visually-hidden">New task</label>
-        <input id="taskInput" class="task-input" type="text" dir="auto" placeholder="Type a task… e.g. kal 10 baje gym" />
-        <button id="addBtn" type="submit" class="btn btn-white">Add</button>
+
+      <div id="typeRow" class="pp-type" inert>
+        <form id="addForm" class="pp-type-inner" autocomplete="off">
+          <label for="taskInput" class="visually-hidden">New task</label>
+          <input id="taskInput" class="task-input" type="text" dir="auto" placeholder="Type a task… e.g. kal 10 baje gym" />
+          <button id="addBtn" type="submit" class="btn btn-white">Add</button>
+        </form>
       </div>
-      <div class="pp-rec" aria-hidden="true">
-        <canvas id="wave" class="wave pp-wave" hidden></canvas>
-        <span id="recLabel" class="pp-rec-label">Listening…</span>
-        <span id="micTimer" class="pp-rec-timer">0:00</span>
-      </div>
-    </form>
+    </section>
 
     <!-- 3. Tabs -->
     <div class="pp-tabs" role="tablist" aria-label="Task views">

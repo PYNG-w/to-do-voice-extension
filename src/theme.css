@@ -217,7 +217,18 @@ input[type="checkbox"] { accent-color: var(--accent); }
 }
 .toast.show { opacity: 1; transform: none; pointer-events: auto; }
 .toast.error { background: #FEE2E2; color: #7F1D1D; }
-.toast [data-toast-text] { flex: 1; min-width: 0; }
+.toast { flex-wrap: wrap; }
+.toast [data-toast-text] { flex: 1; min-width: 0; white-space: pre-line; overflow-wrap: anywhere; }
+/* "Which task?" chooser: one button per candidate, under the text */
+.toast-choices { flex-basis: 100%; display: flex; flex-direction: column; gap: 6px; padding: 2px 6px 4px 0; }
+.toast-choices[hidden] { display: none; }
+.toast-choices button {
+  text-align: left; min-height: 32px; padding: 6px 10px; border-radius: 8px; cursor: pointer;
+  border: 1px solid rgba(0, 0, 0, 0.18); background: transparent; color: inherit; font: 500 13px/1.3 var(--font-body);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.toast-choices button:hover { background: rgba(0, 0, 0, 0.08); }
+.toast-choices button:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
 .toast [data-toast-action] {
   flex-shrink: 0; height: 30px; padding: 0 12px; border-radius: 8px; border: none; cursor: pointer;
   background: var(--on-accent); color: var(--text); font: 600 13px var(--font-body);
@@ -233,6 +244,38 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .edit-form input:focus-visible, .edit-form select:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
 .edit-form .full { grid-column: 1 / -1; }
 .edit-form .row-actions { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; }
+
+/* Chips: real buttons; aria-pressed marks the chosen one (editor "Remind me", snooze menu) */
+.chip {
+  height: 28px; padding: 0 10px; border-radius: 999px; cursor: pointer; white-space: nowrap;
+  border: 1px solid var(--border-2); background: var(--surface-1); color: var(--text-2);
+  font: 500 12px var(--font-body); transition: color 0.12s, background 0.12s, border-color 0.12s;
+}
+.chip:hover { color: var(--text); border-color: var(--border-3); background: var(--surface-btn); }
+.chip[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--on-accent); font-weight: 600; }
+.chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* Editor: Remind me */
+.remind-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; }
+.remind-label { font-size: 12px; color: var(--text-2); margin-right: 2px; }
+.remind-custom { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.remind-hint { font-size: 12px; color: var(--text-2); }
+
+/* Bell + reminder time in a row's meta line */
+.bell { display: inline-flex; align-items: center; gap: 3px; color: var(--text-2); white-space: nowrap; }
+.bell svg { flex-shrink: 0; }
+
+/* Snooze chips (replace the meta line while open) */
+.snooze-menu { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
+.snooze-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; }
+.snooze-pick input {
+  font: 400 13px var(--font-body); padding: 0 8px; height: 30px; border-radius: 8px; min-width: 0;
+  border: 1px solid var(--border-2); background: var(--surface-1); color: var(--text);
+}
+.snooze-pick input[type="date"] { flex: 1 1 130px; }
+.snooze-pick .time-field { flex: 1 1 90px; }
+.snooze-pick input:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+.time-field:invalid:not(:placeholder-shown) { border-color: var(--danger); }
 .spacer { flex: 1; }
 
 kbd {

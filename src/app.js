@@ -9,12 +9,15 @@
 
 import * as store from "./storage.js";
 import { hasKey } from "./providers.js";
-import { localDate, normalizeImportedTask } from "./parser.js";
+import { localDate, tasksFromImport } from "./parser.js";
 import * as actions from "./tasks.js";
 import { createVoiceCapture } from "./recorder.js";
 import { escapeHtml, friendlyDate, isOverdue, compareTasks, shortDate, greetingWord, doneToday, inView } from "./format.js";
-import { editFormHtml, patchFromForm, focusEditor } from "./editor.js";
+import { editFormHtml, patchFromForm, focusEditor, editorClick, initTimeFields, setTimeField, readTimeField } from "./editor.js";
+import { bellHtml, canSnooze, createToast, createSnoozeMenu, snoozeMenuHtml, ICONS } from "./rows.js";
 import { formatTime } from "./time.js";
+import { captureText } from "./capture.js";
+import { playTone, TONE_NAMES } from "./sounds.js";
 
 /* ------------------------------------------------------------------ */
 /* State                                                               */
@@ -72,6 +75,25 @@ function renderAiButtons() {
 }
 
 /* ------------------------------------------------------------------ */
+/* Toast + snooze menu (shared with the popup and side panel: rows.js)  */
+/* ------------------------------------------------------------------ */
+const toast = createToast($("#toast"));
+
+const snoozer = createSnoozeMenu({
+  container: $(".board"),
+  rowSelector: ".card",
+  getTask: (id) => state.tasks.find((t) => t.id === id),
+  getSettings: () => state.settings,
+  toast,
+  renderList: () => renderBoard(),
+  async afterSnooze(id) {
+    await reload();
+    const card = $(`.card[data-id="${CSS.escape(id)}"]`);
+    (card?.querySelector('[data-action="snooze"]') || card?.querySelector('[data-action="edit"]'))?.focus();
+  },
+});
+
+/* ------------------------------------------------------------------ */
 /* Board rendering                                                     */
 /* ------------------------------------------------------------------ */
 function matchesFilter(task) {
@@ -79,7 +101,7 @@ function matchesFilter(task) {
 }
 
 function cardHtml(task) {
-  if (state.editingId === task.id) return `<li class="card editing" data-id="${escapeHtml(task.id)}">${editFormHtml(task)}</li>`;
+  if (state.editingId === task.id) return `<li class="card editing" data-id="${escapeHtml(task.id)}">${editFormHtml(task, state.settings)}</li>`;
   const idx = STATUSES.indexOf(task.status);
   const done = task.status === "done";
   const late = isOverdue(task) ? "overdue" : "";
@@ -91,16 +113,29 @@ function cardHtml(task) {
   const meta = [];
   if (task.date && task.date !== localDate()) meta.push(`<span class="${late}">${escapeHtml(friendlyDate(task.date))}</span>`);
   if (task.time) meta.push(`<span class="${late}">${escapeHtml(formatTime(task.time, state.settings))}</span>`);
+  const bell = bellHtml(task, state.settings);
+  if (bell) meta.push(bell);
   if (task.category) meta.push(`<span class="tag">${escapeHtml(task.category)}</span>`);
 
+  const snoozing = snoozer.openId === task.id;
+  const below = snoozing
+    ? `<div class="card-snooze">${snoozeMenuHtml(task, state.settings)}</div>`
+    : meta.length
+      ? `<div class="card-meta">${meta.join("")}</div>`
+      : "";
+  const snoozeBtn = canSnooze(task, state.settings)
+    ? `<button class="icon-btn" data-action="snooze" title="Snooze reminder" aria-label="Snooze reminder" aria-expanded="${snoozing}">${ICONS.snooze}</button>`
+    : "";
+
   return `
-    <li class="card ${done ? "done" : ""}" draggable="true" data-id="${escapeHtml(task.id)}">
+    <li class="card ${done ? "done" : ""}" draggable="${!snoozing}" data-id="${escapeHtml(task.id)}">
       <div class="card-main">${marker}<span class="card-title" dir="auto">${escapeHtml(task.title)}</span></div>
-      ${meta.length ? `<div class="card-meta">${meta.join("")}</div>` : ""}
+      ${below}
       <div class="card-actions">
         <button class="icon-btn" data-action="left" title="Move left" ${idx === 0 ? "disabled" : ""}>←</button>
         <button class="icon-btn" data-action="right" title="Move right" ${idx === 2 ? "disabled" : ""}>→</button>
         <button class="icon-btn" data-action="edit" title="Edit">✎</button>
+        ${snoozeBtn}
         <button class="icon-btn delete" data-action="delete" title="Delete">🗑</button>
       </div>
     </li>`;
@@ -121,8 +156,9 @@ function renderBoard() {
 function render() {
   renderGreeting();
   renderAiButtons();
-  // Don't wipe an open inline editor; redraw once it closes.
-  if (state.editingId && state.tasks.some((t) => t.id === state.editingId)) state.boardStale = true;
+  // Don't wipe an open inline editor or snooze menu; redraw once it closes.
+  const open = (id) => id && state.tasks.some((t) => t.id === id);
+  if (open(state.editingId) || open(snoozer.openId)) state.boardStale = true;
   else {
     state.editingId = null;
     renderBoard();
@@ -151,16 +187,14 @@ function setBusy(busy, message) {
   if (message) showStatus(message, "info", busy);
 }
 
-async function addFromText(text) {
+async function addFromText(text, { voice = false } = {}) {
   const input = text.trim();
   if (!input || state.busy) return;
   setBusy(true, hasKey(state.settings) ? "Thinking…" : "");
   try {
-    const { tasks, usedAI, error } = await actions.addFromText(input, state.settings);
-    await reload();
-    $("#taskInput").value = "";
-    if (error) showStatus(`${error.message} Saved your text as a task instead.`, "error");
-    else showStatus(usedAI ? `Added ${tasks.length} task${tasks.length === 1 ? "" : "s"}.` : "Task added.", "ok");
+    const used = await captureText(input, { settings: state.settings, toast, voice, onChange: reload });
+    showStatus("");
+    if (used) $("#taskInput").value = "";
   } catch (err) {
     showStatus("Couldn't save the task: " + err.message, "error");
   } finally {
@@ -201,7 +235,7 @@ async function toggleMic() {
   }
   setBusy(false);
   $("#taskInput").value = text; // show the transcript, then auto-parse it
-  await addFromText(text);
+  await addFromText(text, { voice: true });
 }
 
 /* ------------------------------------------------------------------ */
@@ -268,11 +302,7 @@ function exportTasks() {
 async function importTasks(file) {
   if (!file) return;
   try {
-    const data = JSON.parse(await file.text());
-    const list = Array.isArray(data) ? data : data?.tasks;
-    if (!Array.isArray(list)) throw new Error("No tasks array found in that file.");
-    const incoming = list.map(normalizeImportedTask).filter(Boolean);
-    if (!incoming.length) throw new Error("That file has no valid tasks.");
+    const incoming = tasksFromImport(JSON.parse(await file.text()));
     await actions.mergeTasks(incoming);
     await reload();
     showStatus(`Imported ${incoming.length} task${incoming.length === 1 ? "" : "s"}.`, "ok");
@@ -288,6 +318,7 @@ async function importTasks(file) {
 /* ------------------------------------------------------------------ */
 function openSettings() {
   const s = state.settings;
+  $("#testNotifResult").textContent = "";
   $("#setName").value = s.userName;
   $("#setKey").value = s.apiKey;
   $("#setKey").type = "password";
@@ -297,10 +328,23 @@ function openSettings() {
   $("#setVoiceLang").value = s.voiceLang;
   $("#setTimeFormat").value = s.timeFormat;
   $("#setRemindBefore").value = String(s.remindBefore);
+  $("#setNotifSnooze").value = String(s.notifSnooze);
   $("#setMorning").checked = Boolean(s.morningSummary);
-  $("#setMorningTime").value = s.morningTime;
+  setTimeField($("#setMorningTime"), s.morningTime, s);
   $("#setMorningTime").disabled = !s.morningSummary;
+  $("#setSound").checked = s.sound !== false;
+  $("#setSoundTone").value = TONE_NAMES.includes(s.soundTone) ? s.soundTone : "ping";
+  $("#setSoundVolume").value = String(s.soundVolume ?? 70);
+  $("#setKeepRinging").checked = Boolean(s.keepRinging);
+  $("#setConfirmSound").checked = s.confirmSound !== false;
+  syncSoundFields();
   if (!$("#settingsDialog").open) $("#settingsDialog").showModal();
+}
+
+/** A number from a <select>, if it's one of the allowed values. */
+function oneOf(value, allowed, fallback) {
+  const n = Number(value);
+  return allowed.includes(n) ? n : fallback;
 }
 
 async function saveSettingsFromForm() {
@@ -311,15 +355,56 @@ async function saveSettingsFromForm() {
     sttModel: $("#setSttModel").value,
     voiceLang: $("#setVoiceLang").value,
     timeFormat: $("#setTimeFormat").value === "24h" ? "24h" : "12h",
-    remindBefore: [0, 5, 10, 30].includes(Number($("#setRemindBefore").value)) ? Number($("#setRemindBefore").value) : 0,
+    remindBefore: oneOf($("#setRemindBefore").value, [0, 5, 10, 30, 60], 0),
+    notifSnooze: oneOf($("#setNotifSnooze").value, [10, 30, 60], 10),
     morningSummary: $("#setMorning").checked,
-    morningTime: /^\d{2}:\d{2}$/.test($("#setMorningTime").value) ? $("#setMorningTime").value : "09:00",
+    morningTime: readTimeField($("#setMorningTime")) || "09:00",
+    sound: $("#setSound").checked,
+    soundTone: TONE_NAMES.includes($("#setSoundTone").value) ? $("#setSoundTone").value : "ping",
+    soundVolume: Math.min(100, Math.max(0, Math.round(Number($("#setSoundVolume").value) || 0))),
+    keepRinging: $("#setKeepRinging").checked,
+    confirmSound: $("#setConfirmSound").checked,
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
   });
   $("#setKey").value = ""; // don't leave the key sitting in the DOM
   await renderBanner();
   render();
   showStatus("Settings saved.", "ok");
+}
+
+/* Settings → Sound: tone and volume only matter while the sound is on. */
+function syncSoundFields() {
+  const on = $("#setSound").checked;
+  for (const id of ["#setSoundTone", "#setSoundVolume", "#setKeepRinging"]) $(id).disabled = !on;
+  $("#soundVolumeOut").value = `${$("#setSoundVolume").value}%`;
+}
+
+/** "Test sound" plays the tone and volume currently in the form (saved or not). */
+function testSound() {
+  playTone($("#setSoundTone").value, $("#setSoundVolume").value).catch((err) => showStatus("Couldn't play sound: " + err.message, "error"));
+}
+
+/**
+ * Settings → "Send test notification": the service worker shows a sample
+ * reminder (with Mark done / Snooze) right away. Says what happened, so
+ * users can tell an OS setting problem from a Pyng one.
+ */
+async function sendTestNotification() {
+  const out = $("#testNotifResult");
+  const btn = $("#testNotifBtn");
+  btn.disabled = true;
+  out.textContent = "Sending…";
+  try {
+    const sound = { sound: $("#setSound").checked, soundTone: $("#setSoundTone").value, soundVolume: Number($("#setSoundVolume").value) };
+    const res = await chrome.runtime.sendMessage({ type: "test-notification", sound });
+    if (!res?.ok) out.textContent = `Chrome couldn't show it: ${res?.error || "no answer from the background worker"}.`;
+    else if (res.level === "denied") out.textContent = "Sent, but notifications are blocked for Pyng in Chrome.";
+    else out.textContent = `Sent${res.sound ? " with sound" : ""}. Don't see it? Check your system's notification settings (Pyng guide → Troubleshooting).`;
+  } catch (err) {
+    out.textContent = "Couldn't reach the background worker: " + err.message;
+  } finally {
+    btn.disabled = false;
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -375,8 +460,9 @@ function setupEvents() {
     })
   );
 
-  // Card actions (event delegation)
+  // Card actions (event delegation). "snooze…" is handled by the snooze menu.
   $(".board").addEventListener("click", async (e) => {
+    if (editorClick(e)) return; // "Remind me" chips
     const btn = e.target.closest("[data-action]");
     if (!btn) return;
     const id = btn.closest(".card")?.dataset.id;
@@ -387,7 +473,7 @@ function setupEvents() {
       case "left": await actions.setTaskStatus(id, STATUSES[idx - 1]); break;
       case "right": await actions.setTaskStatus(id, STATUSES[idx + 1]); break;
       case "delete": await actions.removeTask(id); break;
-      case "edit": state.editingId = id; return renderBoard();
+      case "edit": snoozer.close(); state.editingId = id; return renderBoard();
       case "cancel-edit": return closeEditor();
       default: return;
     }
@@ -431,6 +517,10 @@ function setupEvents() {
     input.type = show ? "text" : "password";
     $("#toggleKeyBtn").textContent = show ? "Hide" : "Show";
   });
+  $("#testNotifBtn").addEventListener("click", sendTestNotification);
+  $("#setSound").addEventListener("change", syncSoundFields);
+  $("#setSoundVolume").addEventListener("input", syncSoundFields);
+  $("#testSoundBtn").addEventListener("click", testSound);
   $("#setMorning").addEventListener("change", (e) => ($("#setMorningTime").disabled = !e.target.checked));
   $("#settingsCancel").addEventListener("click", () => $("#settingsDialog").close());
   $("#openWelcomeBtn").addEventListener("click", () => {
@@ -449,6 +539,7 @@ function setupEvents() {
   });
   store.onSettingsChanged((settings) => {
     state.settings = settings;
+    initTimeFields(settings);
     renderBanner();
     render();
   });
@@ -472,6 +563,7 @@ function openSettingsFromHash() {
 async function init() {
   state.settings = await store.getSettings();
   state.tasks = await store.getTasks();
+  initTimeFields(state.settings);
   setupEvents();
   setupDragAndDrop();
   await renderBanner();

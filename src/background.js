@@ -6,11 +6,16 @@
  *     this worker to open/focus the full board, optionally on its Settings.
  *  2. Alt+Shift+P → open the side panel and ask it to start recording.
  *  3. Context menus: "Add to Pyng" on selected text; "Open Pyng side panel" on the icon.
- *  4. Reminders: alarm → notification with "Mark done" / "Snooze 10 min";
- *     missed-reminder catch-up after Chrome was closed; optional morning summary.
+ *  4. Reminders: alarm → notification (stays until handled) with "Mark done" /
+ *     "Snooze <10 min|30 min|1 hour>"; missed-reminder catch-up after Chrome was
+ *     closed; optional morning summary.
+ *     Sounds: reminders are silent notifications plus Pyng's own tone, played
+ *     in an offscreen document (workers have no audio); optional re-ring every
+ *     30 s (max 3) until the user responds.
  *  5. Toolbar badge: open tasks today, red when anything is overdue.
- *  6. On install → welcome page + menus; on install/startup → rebuild alarms.
- *  7. Messages from pages: open the app tab / welcome page.
+ *  6. On install → welcome page + menus; on install/update/startup → migrate
+ *     tasks (per-task reminders) and rebuild alarms.
+ *  7. Messages from pages: open the app tab / welcome page; send a test reminder.
  *
  * Imports only DOM-free modules (storage, tasks, parser, providers, reminders).
  */
@@ -23,10 +28,12 @@ import {
   onSettingsChanged,
   getLastSeen,
   saveLastSeen,
+  migrateSettings,
 } from "./storage.js";
-import { addFromText, setTaskStatus, snoozeTask } from "./tasks.js";
+import { addFromText, setTaskStatus, snoozeFor, markReminded, migrateTasks } from "./tasks.js";
 import {
   rebuildReminders,
+  alarmName,
   taskIdFromAlarm,
   taskTimestamp,
   missedReminders,
@@ -34,18 +41,26 @@ import {
   MORNING_ALARM,
 } from "./reminders.js";
 import { tasksInView, viewCounts } from "./format.js";
-import { formatTime } from "./time.js";
+import { formatTime, moment } from "./time.js";
+import { TONE_NAMES } from "./sounds.js";
 
 const APP_URL = chrome.runtime.getURL("src/app.html");
 const WELCOME_URL = chrome.runtime.getURL("src/welcome.html");
+// Absolute chrome-extension:// URLs: a relative path here would resolve against
+// src/ (this worker's folder), and Chrome rejects a notification whose icon can't load.
 const ICON_URL = chrome.runtime.getURL("icons/icon128.png");
+const OFFSCREEN_URL = chrome.runtime.getURL("src/offscreen.html");
 
 const MENU_ADD = "add-to-pyng";
 const MENU_PANEL = "open-side-panel";
 const COMMAND_QUICK = "open-quick-capture";
 const TICK_ALARM = "pyng-tick"; // every minute: badge + "last seen"
 const LATE_MS = 2 * 60 * 1000; // an alarm this late, or a gap this long, means Chrome wasn't running
-const SNOOZE_MIN = 10;
+const SNOOZE_LABEL = { 10: "10 min", 30: "30 min", 60: "1 hour" };
+const snoozeMinutes = (settings) => (SNOOZE_LABEL[settings?.notifSnooze] ? Number(settings.notifSnooze) : 10);
+const RING_PREFIX = "pyng-ring:"; // pyng-ring:<taskId>:<n> — "keep ringing" repeats
+const RING_EVERY_MS = 30 * 1000;
+const RING_MAX = 3;
 
 /* ------------------------------------------------------------------ */
 /* Helpers                                                             */
@@ -85,8 +100,87 @@ function openSidePanel(windowId) {
     .catch((err) => console.warn("Pyng: couldn't open side panel:", err?.message));
 }
 
-function notify(id, title, message, extra = {}) {
-  chrome.notifications.create(id, { type: "basic", iconUrl: ICON_URL, title, message, priority: 1, ...extra });
+/**
+ * Show a notification. Never throws: a failure is logged (and returned) so a
+ * bad notification can't fail silently or break the caller.
+ * Returns { ok: true, id } or { ok: false, error }.
+ */
+async function notify(id, title, message, extra = {}) {
+  const options = { type: "basic", iconUrl: ICON_URL, title, message, priority: 1, ...extra };
+  try {
+    return { ok: true, id: await chrome.notifications.create(id, options) };
+  } catch (err) {
+    const error = err?.message || String(err);
+    console.error(`Pyng: notification "${id}" ("${title}") failed: ${error}. iconUrl=${options.iconUrl}`);
+    return { ok: false, error };
+  }
+}
+
+/** A task reminder: stays on screen until handled, with Mark done / Snooze buttons. */
+function notifyReminder(id, message, settings) {
+  return notify(id, "Pyng reminder", message, {
+    priority: 2,
+    silent: true, // Pyng plays its own sound (playSound)
+    requireInteraction: true, // stays on screen until Mark done / Snooze / dismiss
+    buttons: [{ title: "Mark done" }, { title: `Snooze ${SNOOZE_LABEL[snoozeMinutes(settings)]}` }],
+  });
+}
+
+/* ------------------------------ Sound ------------------------------ */
+let creatingOffscreen = null;
+let playing = 0;
+
+/** Open the offscreen audio page, or reuse it if it's already open. */
+async function ensureOffscreen() {
+  const open = await chrome.runtime.getContexts({ contextTypes: ["OFFSCREEN_DOCUMENT"], documentUrls: [OFFSCREEN_URL] });
+  if (open.length) return;
+  creatingOffscreen ||= chrome.offscreen
+    .createDocument({ url: OFFSCREEN_URL, reasons: ["AUDIO_PLAYBACK"], justification: "Play Pyng reminder sounds" })
+    .finally(() => (creatingOffscreen = null));
+  await creatingOffscreen;
+}
+
+/**
+ * Play the chosen reminder tone (Settings → Sound), then close the offscreen
+ * page once nothing else is playing. Never throws.
+ */
+async function playSound(settings) {
+  if (settings.sound === false) return;
+  playing++;
+  try {
+    await ensureOffscreen();
+    await chrome.runtime.sendMessage({ target: "offscreen", type: "play-tone", tone: settings.soundTone, volume: settings.soundVolume });
+  } catch (err) {
+    console.warn("Pyng: couldn't play the reminder sound:", err?.message || err);
+  } finally {
+    if (--playing === 0) chrome.offscreen.closeDocument().catch(() => {});
+  }
+}
+
+/* "Keep ringing until I respond": ring again every 30 s, at most 3 times. */
+function scheduleRing(taskId, n) {
+  return chrome.alarms.create(`${RING_PREFIX}${taskId}:${n}`, { when: Date.now() + RING_EVERY_MS });
+}
+
+/** Stop re-ringing for a task (Mark done, Snooze, closed, done elsewhere, deleted). */
+async function stopRinging(taskId) {
+  const all = await chrome.alarms.getAll();
+  await Promise.all(all.filter((a) => a.name.startsWith(`${RING_PREFIX}${taskId}:`)).map((a) => chrome.alarms.clear(a.name)));
+}
+
+async function ringAgain(ringName) {
+  const [, taskId, n] = /^pyng-ring:(.+):(\d+)$/.exec(ringName) || [];
+  if (!taskId) return;
+  const [tasks, settings, shown] = await Promise.all([
+    getTasks(),
+    getSettings(),
+    new Promise((resolve) => chrome.notifications.getAll((all) => resolve(all || {}))),
+  ]);
+  const task = tasks.find((t) => t.id === taskId);
+  // Only while the notification is still up and nothing has been done about it.
+  if (!task || task.status === "done" || !shown[alarmName(taskId)] || !settings.keepRinging) return;
+  await playSound(settings);
+  if (Number(n) < RING_MAX) await scheduleRing(taskId, Number(n) + 1);
 }
 
 /** Open the toolbar popup if Chrome allows it here, otherwise the board. */
@@ -173,9 +267,11 @@ async function runMissedCheck() {
   const [tasks, settings] = await Promise.all([getTasks(), getSettings()]);
   const missed = missedReminders(tasks, settings, last, now);
   if (!missed.length) return;
+  await markReminded(missed.map((t) => t.id)); // they won't ring again at the task's time
   const titles = missed.map((t) => t.title);
   const shown = titles.slice(0, 3).join(" · ") + (titles.length > 3 ? ` (+${titles.length - 3} more)` : "");
-  notify(`missed-${now}`, `You missed ${missed.length} reminder${missed.length === 1 ? "" : "s"}`, shown, { priority: 2 });
+  const result = await notify(`missed-${now}`, `You missed ${missed.length} reminder${missed.length === 1 ? "" : "s"}`, shown, { priority: 2, silent: true });
+  if (result.ok) await playSound(settings);
 }
 
 async function showTaskReminder(alarm, id) {
@@ -184,15 +280,20 @@ async function showTaskReminder(alarm, id) {
   const [tasks, settings] = await Promise.all([getTasks(), getSettings()]);
   const task = tasks.find((t) => t.id === id);
   if (!task || task.status === "done") return;
+  await markReminded([id]);
 
+  // "in 10 min (7:00 AM)", "at 7:00 AM", "was due 6:00 AM" or "was due Yesterday 6:00 PM".
   const at = taskTimestamp(task);
-  const minsLeft = at ? Math.round((at - Date.now()) / 60000) : 0;
-  const time = task.time ? formatTime(task.time, settings) : "";
-  const when = minsLeft >= 1 ? `in ${minsLeft} min${time ? ` (${time})` : ""}` : time;
-  notify(alarm.name, "Pyng reminder", task.title + (when ? ` · ${when}` : ""), {
-    priority: 2,
-    buttons: [{ title: "Mark done" }, { title: `Snooze ${SNOOZE_MIN} min` }],
-  });
+  const now = Date.now();
+  const minsLeft = at ? Math.round((at - now) / 60000) : 0;
+  let when = "";
+  if (at && minsLeft >= 1) when = minsLeft < 120 ? `in ${minsLeft} min (${moment(at, settings)})` : `at ${moment(at, settings)}`;
+  else if (at && minsLeft <= -1) when = `was due ${moment(at, settings)}`;
+  else if (task.time) when = formatTime(task.time, settings);
+  const result = await notifyReminder(alarm.name, task.title + (when ? ` · ${when}` : ""), settings);
+  if (!result.ok) return;
+  await playSound(settings);
+  if (settings.keepRinging && settings.sound !== false) await scheduleRing(id, 1);
 }
 
 async function showMorningSummary(alarm) {
@@ -215,6 +316,7 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
     return;
   }
   if (alarm.name === MORNING_ALARM) return showMorningSummary(alarm);
+  if (alarm.name.startsWith(RING_PREFIX)) return ringAgain(alarm.name);
   const id = taskIdFromAlarm(alarm.name);
   if (id) await showTaskReminder(alarm, id);
 });
@@ -223,15 +325,30 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
 chrome.notifications.onButtonClicked.addListener(async (notifId, index) => {
   const id = taskIdFromAlarm(notifId);
   chrome.notifications.clear(notifId);
+  if (notifId.startsWith(TEST_PREFIX)) {
+    const minutes = snoozeMinutes(await getSettings());
+    await notify(`${TEST_PREFIX}ok-${Date.now()}`, "Pyng: buttons work ✓",
+      index === 0 ? "“Mark done” works. Nothing was changed." : `“Snooze” works: it would remind you again in ${SNOOZE_LABEL[minutes]}. Nothing was changed.`);
+    return;
+  }
   if (!id) return;
+  await stopRinging(id);
   if (index === 0) await setTaskStatus(id, "done");
-  if (index === 1) await snoozeTask(id, SNOOZE_MIN);
+  if (index === 1) await snoozeFor(id, snoozeMinutes(await getSettings())); // from now; the task's own time stays
 });
 
 // Clicking a notification's body opens the popup (or the board if Chrome won't).
 chrome.notifications.onClicked.addListener((notifId) => {
   chrome.notifications.clear(notifId);
+  const id = taskIdFromAlarm(notifId);
+  if (id) stopRinging(id);
   openPopupOrApp();
+});
+
+// Dismissed (×, or cleared because the task was done/deleted): stop re-ringing.
+chrome.notifications.onClosed.addListener((notifId) => {
+  const id = taskIdFromAlarm(notifId);
+  if (id) stopRinging(id);
 });
 
 /* ------------------------------------------------------------------ */
@@ -254,7 +371,23 @@ async function ensureTick() {
   if (!(await chrome.alarms.get(TICK_ALARM))) await chrome.alarms.create(TICK_ALARM, { periodInMinutes: 1 });
 }
 
-onTasksChanged((tasks) => updateBadge(tasks));
+/** Reminder notifications stay until handled: close those whose task is done or deleted. */
+function clearStaleNotifications(tasks) {
+  const open = new Set(tasks.filter((t) => t.status !== "done").map((t) => alarmName(t.id)));
+  chrome.notifications.getAll((shown) => {
+    for (const id of Object.keys(shown || {})) {
+      if (taskIdFromAlarm(id) && !open.has(id)) {
+        chrome.notifications.clear(id);
+        stopRinging(taskIdFromAlarm(id));
+      }
+    }
+  });
+}
+
+onTasksChanged((tasks) => {
+  updateBadge(tasks);
+  clearStaleNotifications(tasks);
+});
 
 onSettingsChanged((next, prev) => {
   if (next.remindBefore !== prev.remindBefore) rebuildReminders();
@@ -267,6 +400,8 @@ onSettingsChanged((next, prev) => {
 /* 6. Install / startup                                                */
 /* ------------------------------------------------------------------ */
 async function boot() {
+  await migrateSettings(); // 1.4.0: times show 12-hour unless 24h is chosen again
+  await migrateTasks(); // older tasks get remind = { mode: "default" }
   await checkMissed(); // before anything else updates "last seen"
   await Promise.all([rebuildReminders(), getSettings().then(scheduleMorningSummary), ensureTick(), updateBadge()]);
 }
@@ -281,9 +416,37 @@ chrome.runtime.onStartup.addListener(boot);
 /* ------------------------------------------------------------------ */
 /* 7. Messages from extension pages                                    */
 /* ------------------------------------------------------------------ */
-chrome.runtime.onMessage.addListener((msg, sender) => {
-  // Only accept messages from our own pages.
-  if (sender.id !== chrome.runtime.id) return;
+const TEST_PREFIX = "pyng-test-";
+
+/**
+ * Settings → "Send test notification": a sample reminder, exactly like a real
+ * one (stays on screen, Mark done / Snooze buttons), so users can check their
+ * OS notification settings. Its buttons change nothing. Plays the chosen
+ * sound too (if Sound is on).
+ */
+async function sendTestNotification(sound = {}) {
+  // The Settings form's sound choices (maybe not saved yet) win over the saved ones.
+  const settings = { ...(await getSettings()) };
+  if (typeof sound.sound === "boolean") settings.sound = sound.sound;
+  if (TONE_NAMES.includes(sound.soundTone)) settings.soundTone = sound.soundTone;
+  if (Number.isFinite(sound.soundVolume)) settings.soundVolume = Math.min(100, Math.max(0, sound.soundVolume));
+  const level = await chrome.notifications.getPermissionLevel().catch(() => "unknown");
+  const result = await notifyReminder(
+    `${TEST_PREFIX}${Date.now()}`,
+    "Test reminder · if you can read this, reminders work. Try the buttons.",
+    settings
+  );
+  if (result.ok) playSound(settings); // don't hold the answer until the tone ends
+  return { ...result, level, sound: settings.sound !== false };
+}
+
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  // Only accept messages from our own pages; the offscreen page's are not for us.
+  if (sender.id !== chrome.runtime.id || msg?.target === "offscreen") return;
   if (msg?.type === "open-app") openApp({ settings: msg.settings === true });
   if (msg?.type === "open-welcome") openOrFocus(WELCOME_URL);
+  if (msg?.type === "test-notification") {
+    sendTestNotification(msg.sound || {}).then(sendResponse);
+    return true; // answer asynchronously
+  }
 });

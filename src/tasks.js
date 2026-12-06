@@ -6,8 +6,8 @@
  */
 
 import * as store from "./storage.js";
-import { parseTasks, planDay, localDate, localTime } from "./parser.js";
-import { setReminder, clearReminder, rebuildReminders, taskTimestamp } from "./reminders.js";
+import { parseTasks, parseInput, planDay, localDate, normalizeRemind } from "./parser.js";
+import { setReminder, clearReminder, rebuildReminders } from "./reminders.js";
 
 export const STATUSES = ["todo", "doing", "done"];
 
@@ -26,6 +26,17 @@ export async function saveNewTasks(tasks) {
 export async function addFromText(text, settings) {
   const result = await parseTasks(text, settings);
   await saveNewTasks(result.tasks);
+  return result;
+}
+
+/**
+ * Everything typed or spoken in a view: either new tasks (saved here) or a
+ * command about an existing task (returned for commands.runCommand / a chooser).
+ * Returns parser.parseInput's result. The context menu uses addFromText instead.
+ */
+export async function handleInput(text, settings, { allowCommands = true } = {}) {
+  const result = await parseInput(text, settings, await store.getTasks(), { allowCommands });
+  if (result.kind === "add") await saveNewTasks(result.tasks);
   return result;
 }
 
@@ -62,23 +73,51 @@ export async function cycleStatus(id) {
 }
 
 /**
- * Snooze: move the task `minutes` later and remind exactly then (the
- * "Remind me before" offset doesn't apply to a snooze).
- *   fromTaskTime: start from the task's own time if that's later than now
- *   roundTo:      round the new time up to the next multiple of this many minutes
- * Returns the updated task, or null.
+ * Snooze the reminder to an exact moment (ms). The task's own date/time stay
+ * as they are: only task.remind changes (to a custom reminder).
+ * Returns the updated task, or null (missing, done, or `at` not in the future).
  */
-export async function snoozeTask(id, minutes, { fromTaskTime = false, roundTo = 1 } = {}) {
+export async function snoozeReminder(id, at) {
+  const when = new Date(at);
+  when.setSeconds(0, 0);
   const current = (await store.getTasks()).find((t) => t.id === id);
-  if (!current) return null;
-  let base = Date.now();
-  if (fromTaskTime) base = Math.max(base, taskTimestamp(current) ?? 0);
-  const at = new Date(base + minutes * 60 * 1000);
-  at.setSeconds(0, 0);
-  if (roundTo > 1) at.setMinutes(Math.ceil(at.getMinutes() / roundTo) * roundTo); // rolls over the hour/day
-  const updated = await store.updateTask(id, { date: localDate(at), time: localTime(at) });
-  if (updated && updated.status !== "done") await setReminder(updated, { at: at.getTime() });
+  if (!current || current.status === "done" || when.getTime() <= Date.now()) return null;
+  const updated = await store.updateTask(id, { remind: { mode: "custom", at: when.toISOString() } });
+  if (updated) await setReminder(updated);
   return updated;
+}
+
+/** Snooze the reminder `minutes` from now (the notification's Snooze button). */
+export function snoozeFor(id, minutes) {
+  const at = Math.ceil(Date.now() / 60000) * 60000 + minutes * 60 * 1000;
+  return snoozeReminder(id, at);
+}
+
+/** Record that these tasks' reminders just rang (one write), so they never ring twice. */
+export async function markReminded(ids, at = new Date()) {
+  const hit = new Set(ids);
+  if (!hit.size) return;
+  const iso = at.toISOString();
+  const tasks = await store.getTasks();
+  await store.saveTasks(tasks.map((t) => (hit.has(t.id) ? { ...t, remindedAt: iso } : t)));
+}
+
+/**
+ * One-off data upgrade: tasks saved before per-task reminders get
+ * remind = { mode: "default" } (the Settings default, as before); broken
+ * values are repaired the same way. Saves only if something changed.
+ */
+export async function migrateTasks() {
+  const tasks = await store.getTasks();
+  let changed = false;
+  const next = tasks.map((t) => {
+    const remind = normalizeRemind(t.remind);
+    if (JSON.stringify(remind) === JSON.stringify(t.remind) && "remindedAt" in t) return t;
+    changed = true;
+    return { ...t, remind, remindedAt: t.remindedAt ?? null };
+  });
+  if (changed) await store.saveTasks(next);
+  return changed;
 }
 
 /** Delete one task. Returns the removed task (for Undo) or null. */

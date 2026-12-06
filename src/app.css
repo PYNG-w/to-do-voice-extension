@@ -75,6 +75,15 @@
 .card:hover .card-actions, .card:focus-within .card-actions { opacity: 1; }
 .card-actions .icon-btn { font-size: 13px; line-height: 1; padding: 4px 6px; }
 .card-actions .delete:hover { color: var(--danger); }
+.card-actions .icon-btn svg { width: 14px; height: 14px; display: block; }
+.card-actions [aria-expanded="true"] { color: var(--text); background: var(--surface-btn); }
+/* While a card's snooze chips are open, keep its buttons visible and it un-draggable. */
+.card:has(.card-snooze) { cursor: default; }
+.card:has(.card-snooze) .card-actions { opacity: 1; }
+.card-snooze { margin: 4px 0 0 16px; }
+
+/* Undo toast, bottom centre */
+.app-toast { position: fixed; left: 50%; bottom: 24px; z-index: 50; width: min(420px, calc(100vw - 32px)); translate: -50% 0; }
 
 
 /* ---------- Modals ---------- */
@@ -97,8 +106,18 @@
 .modal .check-label input { width: 18px; height: 18px; margin: 0; display: inline-block; }
 .modal .inline-label { color: var(--text-2); }
 .modal .inline-label input { width: auto; margin: 0; display: inline-block; }
+.modal .inline-label .time-field { width: 110px; }
 .modal .inline-label input:disabled { opacity: 0.5; }
 .setting-hint { margin: 6px 0 4px; }
+.modal-section { margin: 20px 0 10px; padding-top: 14px; border-top: 1px solid var(--border-2); font-size: 13px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-2); }
+.modal .setting-row + .setting-row { margin-top: 10px; }
+.modal .setting-check { margin-top: 12px; }
+.modal .inline-label select { width: auto; margin: 0; }
+.modal .volume-label input[type="range"] { width: 140px; accent-color: var(--accent); }
+.modal .volume-label output { min-width: 3.5ch; color: var(--text); font-variant-numeric: tabular-nums; }
+.modal .inline-label select:disabled, .modal .volume-label input:disabled, .modal .setting-check input:disabled { opacity: 0.5; }
+.test-notif-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 6px 0 4px; }
+.test-notif-row .hint { font-size: 12px; color: var(--text-2); flex: 1; min-width: 180px; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 .modal-left { margin-right: auto; }
 
@@ -130,11 +149,14 @@
   border: 1px solid var(--border-1); border-radius: var(--radius-sm); padding: 6px 6px 6px 10px;
 }
 .panel-item.editing { display: block; padding: 10px; border-color: var(--border-3); }
+.panel-item.snoozing { flex-wrap: wrap; border-color: var(--border-3); }
+.panel-item.snoozing .snooze-menu { flex-basis: 100%; margin: 0 0 2px 26px; }
 .panel-item input[type=checkbox] { width: 16px; height: 16px; margin: 0; flex-shrink: 0; cursor: pointer; }
 .panel-item .body { flex: 1; min-width: 0; }
 .panel-item .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: plaintext; }
 .panel-item .title .dot { margin: 0 6px 1px 0; }
-.panel-item .meta { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--text-2); margin-top: 2px; }
+.panel-item .meta { display: flex; flex-wrap: wrap; gap: 2px 6px; align-items: center; font-size: 12px; color: var(--text-2); margin-top: 2px; }
+.panel-item .meta > * { white-space: nowrap; }
 .panel-item .doing { color: var(--text); font-weight: 600; }
 .panel-footer { margin-top: 16px; text-align: center; }
 .panel-toast { position: fixed; left: 14px; right: 14px; bottom: 14px; z-index: 10; }

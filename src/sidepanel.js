@@ -1,8 +1,9 @@
 /**
  * sidepanel.js — compact Pyng view for Chrome's side panel.
  *
- * Mic + quick add + today's open tasks (todo/doing) with a done checkbox and
- * Edit / Snooze / Delete icons (inline editor, Undo toast).
+ * Mic + quick add + today's open tasks (todo/doing) with a done checkbox, a
+ * reminder bell and Edit / Snooze / Delete icons (inline editor with "Remind me"
+ * chips, ⏰ snooze chips when due, Undo toast).
  * All logic is shared: storage.js, tasks.js, editor.js, rows.js, recorder.js, format.js.
  * Opened by the Alt+Shift+P shortcut, which also asks it to start recording.
  */
@@ -11,8 +12,9 @@ import * as store from "./storage.js";
 import { hasKey } from "./providers.js";
 import { localDate } from "./parser.js";
 import { formatTime, nowLine } from "./time.js";
-import { editFormHtml, patchFromForm, focusEditor } from "./editor.js";
-import { rowActionsHtml, createToast, deleteWithUndo, snoozeWithUndo } from "./rows.js";
+import { captureText } from "./capture.js";
+import { editFormHtml, patchFromForm, focusEditor, editorClick, initTimeFields } from "./editor.js";
+import { rowActionsHtml, bellHtml, createToast, deleteWithUndo, createSnoozeMenu, snoozeMenuHtml } from "./rows.js";
 import * as actions from "./tasks.js";
 import { createVoiceCapture, micPermission } from "./recorder.js";
 import { escapeHtml, friendlyDate, isOverdue, greetingWord, todaysOpenTasks } from "./format.js";
@@ -29,6 +31,19 @@ const state = {
 const toast = createToast($("#toast"));
 const taskById = (id) => state.tasks.find((t) => t.id === id);
 const rowEl = (id) => $(`.panel-item[data-id="${CSS.escape(id)}"]`);
+
+const snoozer = createSnoozeMenu({
+  container: $("#list"),
+  rowSelector: ".panel-item",
+  getTask: (id) => taskById(id),
+  getSettings: () => state.settings,
+  toast,
+  renderList: () => renderList(),
+  async afterSnooze(id) {
+    await reload();
+    (rowEl(id)?.querySelector('[data-action="snooze"]') || rowEl(id)?.querySelector('[data-action="edit"]'))?.focus();
+  },
+});
 
 /* ----------------------------- Status ----------------------------- */
 let statusTimer = null;
@@ -54,9 +69,14 @@ function render() {
 
   const items = todaysOpenTasks(state.tasks);
   $("#count").textContent = items.length;
-  // Don't wipe an open inline editor; the list redraws when it closes.
+  // Don't wipe an open inline editor or snooze menu; the list redraws when it closes.
   if (state.editingId && items.some((t) => t.id === state.editingId)) return;
-  state.editingId = null;
+  if (snoozer.openId && items.some((t) => t.id === snoozer.openId)) return;
+  renderList(items);
+}
+
+function renderList(items = todaysOpenTasks(state.tasks)) {
+  if (state.editingId && !items.some((t) => t.id === state.editingId)) state.editingId = null;
   $("#list").innerHTML = items.length
     ? items.map(itemHtml).join("")
     : `<li class="empty">All clear for today ✨</li>`;
@@ -64,22 +84,27 @@ function render() {
 
 function itemHtml(task) {
   if (task.id === state.editingId) {
-    return `<li class="panel-item editing" data-id="${escapeHtml(task.id)}">${editFormHtml(task)}</li>`;
+    return `<li class="panel-item editing" data-id="${escapeHtml(task.id)}">${editFormHtml(task, state.settings)}</li>`;
   }
   const late = isOverdue(task) ? "overdue" : "";
   const meta = [];
   if (task.status === "doing") meta.push(`<span class="doing">Doing</span>`);
   if (task.date && task.date !== localDate()) meta.push(`<span class="${late}">${escapeHtml(friendlyDate(task.date))}</span>`);
   if (task.time) meta.push(`<span class="${late}">${escapeHtml(formatTime(task.time, state.settings))}</span>`);
+  const bell = bellHtml(task, state.settings);
+  if (bell) meta.push(bell);
   if (task.category) meta.push(`<span class="tag">${escapeHtml(task.category)}</span>`);
+  // While ⏰ is open, the snooze chips take the meta line's place (full width, under the title).
+  const snoozing = snoozer.openId === task.id;
   return `
-    <li class="panel-item" data-id="${escapeHtml(task.id)}">
+    <li class="panel-item${snoozing ? " snoozing" : ""}" data-id="${escapeHtml(task.id)}">
       <input type="checkbox" aria-label="Mark “${escapeHtml(task.title)}” done" />
       <div class="body">
         <div class="title" dir="auto"><span class="dot ${escapeHtml(task.priority)}"></span>${escapeHtml(task.title)}</div>
-        ${meta.length ? `<div class="meta">${meta.join("")}</div>` : ""}
+        ${!snoozing && meta.length ? `<div class="meta">${meta.join("")}</div>` : ""}
       </div>
-      ${rowActionsHtml(task)}
+      ${rowActionsHtml(task, state.settings)}
+      ${snoozing ? snoozeMenuHtml(task, state.settings) : ""}
     </li>`;
 }
 
@@ -88,16 +113,17 @@ async function reload() {
   render();
 }
 
-/* ----------------------- Edit / snooze / delete --------------------- */
+/* -------------------------- Edit / delete -------------------------- */
 function openEditor(id) {
+  snoozer.close();
   state.editingId = id;
-  render();
+  renderList();
   focusEditor($("#list"));
 }
 
 function closeEditor(id = state.editingId) {
   state.editingId = null;
-  render();
+  renderList();
   if (id) rowEl(id)?.querySelector('[data-action="edit"]')?.focus();
 }
 
@@ -115,13 +141,6 @@ async function deleteTask(id) {
   if ((await deleteWithUndo([id], toast)).length) await reload();
 }
 
-async function snooze(id) {
-  const task = taskById(id);
-  if (!task || !(await snoozeWithUndo(task, state.settings, toast))) return;
-  await reload();
-  rowEl(id)?.querySelector('[data-action="snooze"]')?.focus();
-}
-
 /* ----------------------- Mic permission card ---------------------- */
 async function refreshMicCard() {
   const perm = await micPermission();
@@ -134,15 +153,14 @@ function openWelcome() {
 }
 
 /* ------------------------------ Adding ----------------------------- */
-async function addFromText(text) {
+async function addFromText(text, { voice = false } = {}) {
   const input = text.trim();
   if (!input || state.busy) return;
   setBusy(true, hasKey(state.settings) ? "Thinking…" : "");
   try {
-    const { tasks, error } = await actions.addFromText(input, state.settings);
-    $("#taskInput").value = "";
-    if (error) showStatus(`${error.message} Saved as a plain task.`, "error");
-    else showStatus(`Added: ${tasks.map((t) => t.title).join(", ")}`, "ok");
+    const used = await captureText(input, { settings: state.settings, toast, voice, onChange: reload });
+    showStatus("");
+    if (used) $("#taskInput").value = "";
   } catch (err) {
     showStatus("Couldn't save the task: " + err.message, "error");
   } finally {
@@ -184,7 +202,7 @@ async function startVoice() {
   }
   setBusy(false);
   $("#taskInput").value = text;
-  await addFromText(text);
+  await addFromText(text, { voice: true });
 }
 
 function toggleVoice() {
@@ -208,12 +226,12 @@ function setupEvents() {
   $("#openAppBtn").addEventListener("click", () => chrome.runtime.sendMessage({ type: "open-app" }));
 
   $("#list").addEventListener("click", (e) => {
+    if (editorClick(e)) return; // "Remind me" chips
     const el = e.target.closest("[data-action]");
     const id = el?.closest(".panel-item")?.dataset.id;
     if (!id) return;
     switch (el.dataset.action) {
       case "edit": return openEditor(id);
-      case "snooze": return snooze(id);
       case "delete": return deleteTask(id);
       case "cancel-edit": return closeEditor(id);
     }
@@ -244,6 +262,7 @@ function setupEvents() {
   });
   store.onSettingsChanged((settings) => {
     state.settings = settings;
+    initTimeFields(settings);
     render();
   });
   store.onQuickCapture(handleQuickCapture);
@@ -263,6 +282,7 @@ function setupEvents() {
 async function init() {
   state.settings = await store.getSettings();
   state.tasks = await store.getTasks();
+  initTimeFields(state.settings);
   setupEvents();
   render();
   await refreshMicCard();

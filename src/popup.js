@@ -1,13 +1,16 @@
 /**
  * popup.js — the toolbar popup (400 × 600): a compact task manager.
  *
- * Capture (mic / type) · tabs Today · Upcoming · Overdue · Done · task rows
- * with a status button, inline editor and Edit / Snooze / Delete icons · Undo toasts.
+ * Voice-first capture (hero mic card; "Type instead" reveals the text row) · tabs Today · Upcoming · Overdue · Done · task rows
+ * with a status button, inline editor (with "Remind me" chips), a reminder bell, and
+ * Edit / Snooze / Delete icons (⏰ only when due; it opens inline snooze chips) · Undo toasts.
  *
  * All logic is shared: storage.js, tasks.js, editor.js, rows.js, recorder.js (+ waveform.js),
  * providers.js, format.js (views), time.js. Live sync via chrome.storage.onChanged.
  *
  * A popup closes the moment the user clicks away, so:
+ *  - focus starts on the mic, never the text input; "/" opens the text row;
+ *  - the text row's open/closed state is remembered in chrome.storage.local;
  *  - the input (typed text or a partial transcript) is kept as a draft, and the
  *    last tab is remembered, in chrome.storage.session;
  *  - recordings auto-stop at 60 s;
@@ -20,9 +23,10 @@ import { hasKey } from "./providers.js";
 import * as actions from "./tasks.js";
 import { createVoiceCapture, micPermission } from "./recorder.js";
 import { escapeHtml, isOverdue, tasksInView, viewCounts, whenLabel } from "./format.js";
-import { editFormHtml, patchFromForm, focusEditor } from "./editor.js";
-import { rowActionsHtml, createToast, deleteWithUndo, snoozeWithUndo } from "./rows.js";
+import { editFormHtml, patchFromForm, focusEditor, editorClick, initTimeFields } from "./editor.js";
+import { rowActionsHtml, bellHtml, createToast, deleteWithUndo, createSnoozeMenu, snoozeMenuHtml } from "./rows.js";
 import { nowLine, msToNextMinute } from "./time.js";
+import { captureText } from "./capture.js";
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => [...document.querySelectorAll(sel)];
@@ -58,13 +62,31 @@ async function reload() {
 /* ------------------------------ Toast ------------------------------ */
 const toast = createToast($("#toast"));
 
-function setBusy(busy, message) {
+/* ------------------------------ Snooze ----------------------------- */
+const snoozer = createSnoozeMenu({
+  container: $("#list"),
+  rowSelector: ".pp-row",
+  getTask: (id) => taskById(id),
+  getSettings: () => state.settings,
+  toast,
+  renderList: () => renderList(),
+  async afterSnooze(id) {
+    await reload();
+    // The ⏰ may be gone now (not due any more); keep focus somewhere sensible.
+    ($(`.pp-row[data-id="${CSS.escape(id)}"] [data-action="snooze"]`) ||
+      $(`.pp-row[data-id="${CSS.escape(id)}"] .pp-title`) ||
+      $(`#tab-${state.view}`))?.focus();
+  },
+});
+
+/** keepToast: the result toast already replaced "Thinking…"; leave it up. */
+function setBusy(busy, message, { keepToast = false } = {}) {
   state.busy = busy;
   $("#micBtn").classList.toggle("busy", busy);
   $("#addBtn").disabled = busy;
   renderPlanButton();
   if (message) toast.show(message, { sticky: busy });
-  else if (!busy && toast.visible && !toast.hasAction) toast.hide();
+  else if (!busy && !keepToast && toast.visible && !toast.hasAction) toast.hide();
 }
 
 /* ----------------------------- Render ----------------------------- */
@@ -106,27 +128,32 @@ const STATUS_ICON = {
 
 function rowHtml(task) {
   if (task.id === state.editingId) {
-    return `<li class="pp-row editing" data-id="${escapeHtml(task.id)}">${editFormHtml(task)}</li>`;
+    return `<li class="pp-row editing" data-id="${escapeHtml(task.id)}">${editFormHtml(task, state.settings)}</li>`;
   }
   const next = STATUS_LABEL[actions.nextStatus(task.status)];
   const when = whenLabel(task, state.settings, { withDate: state.view !== "today" });
   const meta = [];
   if (task.status === "doing") meta.push(`<span class="doing">Doing</span>`);
   if (when) meta.push(`<span class="${isOverdue(task) ? "overdue" : ""}">${escapeHtml(when)}</span>`);
+  const bell = bellHtml(task, state.settings);
+  if (bell) meta.push(bell);
   meta.push(
     `<span class="dot ${escapeHtml(task.priority)}" role="img" aria-label="${escapeHtml(task.priority)} priority" title="${escapeHtml(task.priority)} priority"></span>`
   );
   if (task.category) meta.push(`<span class="tag">${escapeHtml(task.category)}</span>`);
 
+  // While ⏰ is open, the snooze chips take the meta line's place (full width, under the title).
+  const snoozing = snoozer.openId === task.id;
   return `
-    <li class="pp-row ${escapeHtml(task.status)}" data-id="${escapeHtml(task.id)}">
+    <li class="pp-row ${escapeHtml(task.status)}${snoozing ? " snoozing" : ""}" data-id="${escapeHtml(task.id)}">
       <button type="button" class="pp-status" data-action="cycle"
         aria-label="Status: ${STATUS_LABEL[task.status]}. Change to ${next}" title="${STATUS_TIP[task.status]}">${STATUS_ICON[task.status] || STATUS_ICON.todo}</button>
       <div class="pp-main">
         <button type="button" class="pp-title" data-action="edit" dir="auto" title="Edit">${escapeHtml(task.title)}</button>
-        <div class="pp-meta">${meta.join("")}</div>
+        ${snoozing ? "" : `<div class="pp-meta">${meta.join("")}</div>`}
       </div>
-      ${rowActionsHtml(task)}
+      ${rowActionsHtml(task, state.settings)}
+      ${snoozing ? snoozeMenuHtml(task, state.settings) : ""}
     </li>`;
 }
 
@@ -142,8 +169,8 @@ function render() {
   renderClock();
   renderPlanButton();
   renderTabs();
-  // Don't wipe an open inline editor; redraw once it closes.
-  if (state.editingId && taskById(state.editingId)) state.stale = true;
+  // Don't wipe an open inline editor or snooze menu; redraw once it closes.
+  if ((state.editingId && taskById(state.editingId)) || (snoozer.openId && taskById(snoozer.openId))) state.stale = true;
   else {
     state.editingId = null;
     renderList();
@@ -154,6 +181,7 @@ function setView(view, focusTab = false) {
   if (!VIEWS.includes(view)) view = "today";
   state.view = view;
   state.editingId = null;
+  snoozer.close();
   store.savePopupTab(view);
   render();
   $("#list").scrollTop = 0;
@@ -167,16 +195,14 @@ function setInput(text) {
 }
 
 /* ------------------------------ Adding ----------------------------- */
-async function addFromText(text) {
+async function addFromText(text, { voice = false } = {}) {
   const input = text.trim();
   if (!input || state.busy) return;
   setBusy(true, hasKey(state.settings) ? "Thinking…" : "");
   try {
-    const { tasks, error } = await actions.addFromText(input, state.settings);
-    setInput("");
-    setBusy(false);
-    if (error) toast.show(`${error.message} Saved as a plain task.`, { type: "error" });
-    else toast.show(`Added: ${tasks.map((t) => t.title).join(", ")}`);
+    const used = await captureText(input, { settings: state.settings, toast, voice, onChange: reload });
+    setBusy(false, "", { keepToast: true });
+    if (used) setInput("");
   } catch (err) {
     setBusy(false);
     toast.show("Couldn't save the task: " + err.message, { type: "error" }); // draft stays for another try
@@ -184,24 +210,27 @@ async function addFromText(text) {
 }
 
 /* ------------------------------- Voice ----------------------------- */
-const capture = $("#addForm");
+const card = $("#voiceCard");
+const formatTimer = (sec) => `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
+
+function setHero(s) {
+  const recording = s === "recording";
+  card.classList.toggle("is-recording", recording);
+  card.classList.toggle("is-transcribing", s === "transcribing");
+  $("#heroTitle").textContent = recording ? "Listening…" : s === "transcribing" ? "Transcribing…" : "Tap to speak";
+  $("#micBtn").setAttribute("aria-label", recording ? "Stop recording" : "Start voice capture");
+  $("#micBtn").title = recording ? "Stop" : "Speak (English, Urdu or both)";
+}
 
 const voice = createVoiceCapture({
   canvas: $("#wave"),
   maxMs: MAX_POPUP_RECORDING_MS,
   onStateChange(s) {
-    const recording = s === "recording";
-    capture.classList.toggle("is-recording", recording);
-    capture.classList.toggle("is-transcribing", s === "transcribing");
-    $("#micBtn").setAttribute("aria-label", recording ? "Stop recording" : "Start voice input");
-    $("#micBtn").title = recording ? "Stop" : "Speak (English, Urdu or both)";
-    if (s === "transcribing") {
-      $("#recLabel").textContent = "Transcribing…";
-      setBusy(true);
-    }
+    setHero(s);
+    if (s === "transcribing") setBusy(true);
   },
   onInterim: (text) => setInput(text),
-  onTick: (sec) => ($("#micTimer").textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`),
+  onTick: (sec) => ($("#micTimer").textContent = formatTimer(sec)),
 });
 
 async function toggleMic() {
@@ -217,8 +246,8 @@ async function toggleMic() {
   }
 
   toast.hide();
-  capture.classList.add("is-recording"); // lay out the waveform before it starts drawing
-  $("#micTimer").textContent = "0:00";
+  $("#micTimer").textContent = formatTimer(0);
+  setHero("recording"); // lay out the waveform before it starts drawing
   let text;
   try {
     text = await voice.start(state.settings);
@@ -227,15 +256,32 @@ async function toggleMic() {
     toast.show(err.message, { type: "error" });
     return;
   } finally {
-    capture.classList.remove("is-recording", "is-transcribing");
-    $("#recLabel").textContent = "Listening…";
+    setHero("idle");
   }
   setBusy(false);
   setInput(text);
-  await addFromText(text);
+  await addFromText(text, { voice: true });
 }
 
-/* ------------------------- Delete / snooze ------------------------- */
+/* ----------------------------- Type row ---------------------------- */
+const typeRow = $("#typeRow");
+const isTypeOpen = () => typeRow.classList.contains("open");
+
+/** Show/hide the text row. `persist` saves the choice; `focus` moves focus into it. */
+function setTypeOpen(open, { persist = true, focus = false } = {}) {
+  typeRow.classList.toggle("open", open);
+  typeRow.inert = !open;
+  $("#typeToggle").setAttribute("aria-expanded", String(open));
+  if (persist) store.saveUiState({ popupTypeOpen: open });
+  if (open && focus) $("#taskInput").focus({ preventScroll: true });
+}
+
+/** True while the user is typing in a field (so "/" types a slash there). */
+function isTypingTarget(el) {
+  return !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+}
+
+/* ------------------------------ Delete ----------------------------- */
 async function deleteTasks(ids, message) {
   if (ids.includes(state.editingId)) state.editingId = null;
   const removed = await deleteWithUndo(ids, toast, message);
@@ -247,16 +293,9 @@ async function clearDone() {
   if (ids.length) await deleteTasks(ids, `Cleared ${ids.length} done task${ids.length === 1 ? "" : "s"}`);
 }
 
-async function snooze(id) {
-  const task = taskById(id);
-  if (!task || !(await snoozeWithUndo(task, state.settings, toast))) return;
-  await reload();
-  // The row may have moved (or left this tab); keep focus somewhere sensible.
-  ($(`.pp-row[data-id="${CSS.escape(id)}"] [data-action="snooze"]`) || $(`#tab-${state.view}`))?.focus();
-}
-
 /* --------------------------- Inline editor ------------------------- */
 function openEditor(id) {
+  snoozer.close();
   state.editingId = id;
   renderList();
   focusEditor($("#list"));
@@ -310,7 +349,12 @@ function setupEvents() {
     addFromText($("#taskInput").value);
   });
   $("#taskInput").addEventListener("input", (e) => store.saveDraft(e.target.value));
+  // Native <button>: Space and Enter on the focused mic both fire "click" → toggle recording.
   $("#micBtn").addEventListener("click", toggleMic);
+  $("#typeToggle").addEventListener("click", () => {
+    const open = !isTypeOpen();
+    setTypeOpen(open, { focus: open });
+  });
   $("#planBtn").addEventListener("click", planMyDay);
   $("#openAppBtn").addEventListener("click", () => openApp(false));
   $("#settingsBtn").addEventListener("click", () => openApp(true));
@@ -333,6 +377,7 @@ function setupEvents() {
   // Rows (event delegation).
   const list = $("#list");
   list.addEventListener("click", async (e) => {
+    if (editorClick(e)) return; // "Remind me" chips
     const el = e.target.closest("[data-action]");
     if (!el) return;
     const id = el.closest(".pp-row")?.dataset.id;
@@ -345,7 +390,6 @@ function setupEvents() {
         return;
       }
       case "edit": return openEditor(id);
-      case "snooze": return snooze(id);
       case "cancel-edit": return closeEditor(id);
       case "delete": return deleteTasks([id], "Task deleted");
     }
@@ -356,10 +400,24 @@ function setupEvents() {
     e.preventDefault();
     saveEditor(form);
   });
-  list.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && state.editingId && e.target.closest("[data-edit-form]")) {
+
+  // Global keys: "/" opens + focuses the text row; Escape closes the inline editor, else the text row.
+  document.addEventListener("keydown", (e) => {
+    if (e.defaultPrevented || e.isComposing) return;
+    if (e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey && !isTypingTarget(e.target)) {
+      e.preventDefault();
+      setTypeOpen(true, { focus: true });
+      return;
+    }
+    if (e.key !== "Escape") return;
+    if (state.editingId) {
       e.preventDefault();
       closeEditor();
+    } else if (isTypeOpen()) {
+      e.preventDefault();
+      const wasInside = typeRow.contains(document.activeElement);
+      setTypeOpen(false);
+      if (wasInside) $("#typeToggle").focus();
     }
   });
 
@@ -370,6 +428,7 @@ function setupEvents() {
   });
   store.onSettingsChanged((settings) => {
     state.settings = settings;
+    initTimeFields(settings);
     render();
   });
 
@@ -382,13 +441,27 @@ function setupEvents() {
 
 /* ------------------------------- Boot ------------------------------ */
 async function init() {
-  let tab;
-  [state.settings, state.tasks, tab] = await Promise.all([store.getSettings(), store.getTasks(), store.getPopupTab()]);
+  let tab, ui, draft;
+  [state.settings, state.tasks, tab, ui, draft] = await Promise.all([
+    store.getSettings(),
+    store.getTasks(),
+    store.getPopupTab(),
+    store.getUiState(),
+    store.getDraft(),
+  ]);
   state.view = VIEWS.includes(tab) ? tab : "today";
-  $("#taskInput").value = await store.getDraft();
+  initTimeFields(state.settings);
+  $("#taskInput").value = draft;
+  // Restore the text row without animating it in (and show it if there's an unsent draft).
+  const section = typeRow.closest(".pp-capture");
+  section.classList.add("no-anim");
+  setTypeOpen(!!ui.popupTypeOpen || !!draft.trim(), { persist: false });
+  section.offsetHeight; // flush layout, then re-enable the animation
+  section.classList.remove("no-anim");
   setupEvents();
   render();
-  $("#taskInput").focus();
+  $("#micBtn").focus(); // voice-first: never autofocus the text input
+
 }
 
 init();

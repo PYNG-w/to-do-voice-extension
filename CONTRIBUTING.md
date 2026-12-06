@@ -86,4 +86,4 @@ Steps:
 
 ### Manual test checklist
 
-Use the checklist in [README.md](README.md#manual-test-checklist).
+Use the checklist in [docs/GUIDE.md](docs/GUIDE.md#manual-test-checklist).
